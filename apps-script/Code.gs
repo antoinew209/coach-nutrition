@@ -9,6 +9,9 @@
  *    acces "Tout le monde" -> copier l'URL /exec dans EXEC_URL de index.html.
  * 4. Au premier appel, un dossier Drive "CoachNutrition" et un fichier "db.json" sont crees
  *    automatiquement pour stocker profil / planning / courses.
+ * 5. Agenda + notifications (30/11) : nouvelles autorisations (Agenda en lecture, envoi web, declencheurs).
+ *    Lancer `installer` depuis l'editeur et ACCEPTER avant de deployer cette version, sinon l'app web s'arrete.
+ *    Puis Deployer -> Gerer les deploiements -> crayon -> Version : nouvelle version (garde la meme URL /exec).
  */
 
 var DB_FOLDER_NAME = 'CoachNutrition';
@@ -84,6 +87,186 @@ var RECIPES = [
     ingredients:[{nom:'Houmous',qte:60,unite:'g',categorie:'Epicerie'},{nom:'Carotte',qte:100,unite:'g',categorie:'Fruits & legumes'}]}
 ];
 
+// ---------------------------------------------------------------------------
+// Plats favoris de l'utilisateur (sa liste du 30/11/2026). Quantites, calories et macros PAR PORTION :
+// ESTIMATIONS faites a partir des ingredients (pas des valeurs mesurees), a corriger ici au besoin.
+// Recettes recues avec leurs proportions (pesto, pesto rosso, carbonara, sauce Bonchon, cookies, gateau
+// pistache, banana bread, matcha latte) : ramenees a une portion. Patisseries : une part (1 cookie...).
+// ---------------------------------------------------------------------------
+var C_FL = 'Fruits & legumes', C_EP = 'Epicerie', C_FC = 'Feculents & cereales', C_PR = 'Proteines',
+  C_CO = 'Cremerie & oeufs', C_TR = 'Traiteur', C_SU = 'Surgeles';
+var DD = ['dejeuner', 'diner'];
+function I_(nom, qte, unite, categorie) { return {nom: nom, qte: qte, unite: unite, categorie: categorie}; }
+function F_(id, nom, types, temps, minutes, kcal, p, g, l, ingredients) {
+  var r = {id: id, nom: nom, temps: temps, minutes: minutes, kcal: kcal, proteines: p, glucides: g, lipides: l, ingredients: ingredients, fav: true};
+  if (typeof types === 'string') r.type = types; else { r.types = types; r.type = types[0]; }
+  return r;
+}
+// Pesto maison (sa recette : 40 g basilic, 45 g parmesan, 25 g pignons, 5 g ail, 80 g huile -> 4 portions)
+function pestoMaison_(part) {
+  return [I_('Basilic frais', Math.round(10 * part), 'g', C_FL), I_('Parmesan', Math.round(11 * part), 'g', C_CO),
+    I_('Pignons', Math.round(6 * part), 'g', C_EP), I_('Ail', 1, 'gousse', C_FL), I_('Huile olive', Math.round(20 * part), 'ml', C_EP)];
+}
+var FAVORIS = [
+  // --- Brunchs (petit-dejeuner) ---
+  F_('fv1', 'Brunch : Wasa, Philadelphia, saumon fumé, avocat, œuf', 'petit-dej', 'rapide', 10, 640, 38, 30, 39,
+    [I_('Wasa', 4, 'tranche', C_FC), I_('Philadelphia', 40, 'g', C_CO), I_('Saumon fume', 80, 'g', C_PR), I_('Avocat', 0.5, 'pc', C_FL), I_('Oeufs', 2, 'pc', C_CO)]),
+  F_('fv2', 'Brunch : avocado toast aux épices guacamole', 'petit-dej', 'rapide', 10, 610, 24, 47, 35,
+    [I_('Pain complet', 3, 'tranche', C_FC), I_('Avocat', 1, 'pc', C_FL), I_('Oeufs', 2, 'pc', C_CO), I_('Epices guacamole', 5, 'g', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+
+  // --- Riz + ... ---
+  F_('fv3', 'Riz Loc Lac (rumsteak, tomates, oignons, œuf)', DD, 'normal', 30, 680, 46, 73, 21,
+    [I_('Riz', 80, 'g', C_FC), I_('Rumsteak', 150, 'g', C_PR), I_('Tomate', 100, 'g', C_FL), I_('Oignon', 50, 'g', C_FL), I_('Oeufs', 1, 'pc', C_CO), I_('Sauce soja', 15, 'ml', C_EP), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv4', 'Riz + fondue de poireaux', DD, 'normal', 30, 590, 11, 82, 23,
+    [I_('Riz', 80, 'g', C_FC), I_('Poireau', 250, 'g', C_FL), I_('Creme fraiche', 50, 'g', C_CO), I_('Beurre', 10, 'g', C_CO)]),
+  F_('fv5', 'Riz + poulet pané à la coréenne', DD, 'normal', 30, 750, 45, 97, 19,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Chapelure', 30, 'g', C_EP), I_('Sauce gochujang', 30, 'g', C_EP), I_('Huile olive', 15, 'ml', C_EP)]),
+  F_('fv6', 'Riz gluant + chicken wings Lidl', DD, 'normal', 30, 720, 42, 70, 29,
+    [I_('Riz gluant', 80, 'g', C_FC), I_('Chicken wings', 200, 'g', C_SU)]),
+  F_('fv7', 'Riz + pavé de saumon', DD, 'normal', 20, 600, 37, 65, 21,
+    [I_('Riz', 80, 'g', C_FC), I_('Pave de saumon', 150, 'g', C_PR), I_('Citron', 0.5, 'pc', C_FL), I_('Sauce soja', 10, 'ml', C_EP)]),
+  F_('fv8', 'Riz + poulet sauce satay', DD, 'normal', 25, 625, 46, 76, 15,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Sauce satay', 50, 'g', C_EP), I_('Oignon', 50, 'g', C_FL)]),
+  F_('fv9', 'Riz + bœuf rumsteak sauce satay', DD, 'normal', 25, 640, 44, 76, 17,
+    [I_('Riz', 80, 'g', C_FC), I_('Rumsteak', 150, 'g', C_PR), I_('Sauce satay', 50, 'g', C_EP), I_('Oignon', 50, 'g', C_FL)]),
+  F_('fv10', 'Riz + tenders de poulet épicés (Air Fryer)', DD, 'normal', 25, 650, 48, 85, 13,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Chapelure', 30, 'g', C_EP), I_('Oeufs', 0.5, 'pc', C_CO), I_('Huile olive', 5, 'ml', C_EP)]),
+  F_('fv11', 'Riz + poulet sauce sésame', DD, 'normal', 25, 605, 43, 82, 12,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Sauce sesame', 40, 'g', C_EP), I_('Graines de sesame', 5, 'g', C_EP)]),
+  F_('fv12', 'Riz + poulet sauce beurre de cacahuète', DD, 'normal', 25, 740, 51, 71, 28,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Beurre de cacahuete', 30, 'g', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Lait de coco', 50, 'ml', C_EP)]),
+  F_('fv13', 'Riz + poisson pané façon fish & chips', DD, 'rapide', 20, 810, 32, 101, 31,
+    [I_('Riz', 80, 'g', C_FC), I_('Poisson pane', 200, 'g', C_SU), I_('Sauce tartare', 30, 'g', C_EP)]),
+  F_('fv14', 'Riz + saucisses à la citronnelle', DD, 'normal', 25, 715, 27, 66, 37,
+    [I_('Riz', 80, 'g', C_FC), I_('Saucisses a la citronnelle', 150, 'g', C_PR)]),
+  F_('fv15', 'Riz + poulet curry coco et noix de cajou', DD, 'normal', 30, 790, 48, 78, 32,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Lait de coco', 100, 'ml', C_EP), I_('Pate de curry', 15, 'g', C_EP), I_('Noix de cajou', 20, 'g', C_EP), I_('Oignon', 50, 'g', C_FL)]),
+  F_('fv16', 'Riz + poulet pané mariné à la cambodgienne', DD, 'normal', 35, 745, 46, 95, 20,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Chapelure', 30, 'g', C_EP), I_('Sauce poisson', 10, 'ml', C_EP), I_('Citronnelle', 1, 'tige', C_FL), I_('Sucre', 10, 'g', C_EP), I_('Huile olive', 15, 'ml', C_EP)]),
+  F_('fv17', 'Riz + poulet rôti, haricots verts et châtaignes', DD, 'long', 60, 680, 47, 83, 16,
+    [I_('Riz', 60, 'g', C_FC), I_('Cuisse de poulet', 200, 'g', C_PR), I_('Haricots verts', 150, 'g', C_FL), I_('Chataignes', 80, 'g', C_EP)]),
+  F_('fv18', 'Poulet frit coréen sauce ail-soja (Bonchon) + riz', DD, 'long', 60, 1160, 42, 106, 63,
+    [I_('Riz', 80, 'g', C_FC), I_('Hauts de cuisse de poulet', 190, 'g', C_PR), I_('Fecule de mais', 20, 'g', C_EP), I_('Huile de friture', 15, 'ml', C_EP),
+     I_('Sauce soja', 18, 'g', C_EP), I_('Sucre brun', 15, 'g', C_EP), I_('Miel', 13, 'g', C_EP), I_('Beurre', 25, 'g', C_CO), I_('Ail', 1, 'gousse', C_FL), I_('Huile de sesame', 1.5, 'g', C_EP)]),
+  F_('fv19', 'Jumeokbap (boulettes de riz, algues, sésame, tobiko)', DD, 'normal', 25, 500, 14, 82, 12,
+    [I_('Riz a sushi', 100, 'g', C_FC), I_('Algues assaisonnees', 5, 'g', C_EP), I_('Huile de sesame', 5, 'ml', C_EP), I_('Graines de sesame', 5, 'g', C_EP), I_('Tobiko', 30, 'g', C_PR)]),
+
+  // --- Bowls, japonais ---
+  F_('fv20', 'Sushis (makis saumon-avocat, saumon-Philadelphia)', DD, 'long', 45, 740, 32, 80, 32,
+    [I_('Riz a sushi', 90, 'g', C_FC), I_('Saumon frais', 100, 'g', C_PR), I_('Avocat', 0.5, 'pc', C_FL), I_('Philadelphia', 30, 'g', C_CO), I_('Feuilles nori', 3, 'pc', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Vinaigre de riz', 15, 'ml', C_EP)]),
+  F_('fv21', 'Chirashi (saumon et avocat)', DD, 'normal', 30, 730, 34, 78, 30,
+    [I_('Riz a sushi', 90, 'g', C_FC), I_('Saumon frais', 120, 'g', C_PR), I_('Avocat', 0.5, 'pc', C_FL), I_('Vinaigre de riz', 15, 'ml', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Graines de sesame', 3, 'g', C_EP)]),
+  F_('fv22', 'Onigiris de thon (sriracha)', DD, 'normal', 30, 560, 33, 74, 14,
+    [I_('Riz a sushi', 90, 'g', C_FC), I_('Thon en boite', 100, 'g', C_PR), I_('Mayonnaise', 15, 'g', C_EP), I_('Sriracha', 10, 'g', C_EP), I_('Feuilles nori', 2, 'pc', C_EP)]),
+  F_('fv23', 'Pokébowl poulet mariné, aubergines, champignons, fèves, sauce satay', DD, 'normal', 35, 720, 48, 75, 25,
+    [I_('Riz', 70, 'g', C_FC), I_('Blanc de poulet', 130, 'g', C_PR), I_('Aubergine', 120, 'g', C_FL), I_('Champignons', 80, 'g', C_FL), I_('Edamame', 60, 'g', C_FL), I_('Sauce satay', 40, 'g', C_EP), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv24', 'Pokébowl de légumes et saumon fumé', DD, 'normal', 20, 665, 38, 72, 25,
+    [I_('Riz', 70, 'g', C_FC), I_('Saumon fume', 100, 'g', C_PR), I_('Avocat', 0.5, 'pc', C_FL), I_('Concombre', 80, 'g', C_FL), I_('Edamame', 60, 'g', C_FL), I_('Carotte', 60, 'g', C_FL), I_('Sauce soja', 15, 'ml', C_EP)]),
+  F_('fv25', 'Tataki de saumon et petits légumes', DD, 'normal', 20, 520, 36, 19, 33,
+    [I_('Saumon frais', 150, 'g', C_PR), I_('Graines de sesame', 5, 'g', C_EP), I_('Sauce soja', 20, 'ml', C_EP), I_('Courgette', 100, 'g', C_FL), I_('Carotte', 100, 'g', C_FL), I_('Poivron', 80, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv26', 'Pâtes de riz sautées au bœuf sauce saté', DD, 'normal', 25, 735, 40, 90, 23,
+    [I_('Nouilles de riz', 90, 'g', C_FC), I_('Rumsteak', 130, 'g', C_PR), I_('Sauce satay', 40, 'g', C_EP), I_('Oignon', 40, 'g', C_FL), I_('Poivron', 80, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv27', 'Lote Tchah', DD, 'normal', 25, 665, 37, 83, 21,
+    [I_('Nouilles de riz', 90, 'g', C_FC), I_('Boeuf hache 5%', 100, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Pousses de soja', 80, 'g', C_FL), I_('Sauce soja', 15, 'ml', C_EP), I_('Sauce huitre', 15, 'ml', C_EP), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv28', 'Ramens (pas maison)', DD, 'rapide', 5, 530, 11, 70, 22,
+    [I_('Ramen instantane', 1, 'sachet', C_EP)]),
+
+  // --- Pates, gnocchis, lasagnes ---
+  F_('fv29', 'Pâtes au pesto (pesto maison)', DD, 'rapide', 15, 660, 20, 81, 29,
+    [I_('Pates', 110, 'g', C_FC)].concat(pestoMaison_(1))),
+  F_('fv30', 'Pâtes à la truffe', DD, 'rapide', 15, 690, 21, 84, 29,
+    [I_('Pates', 110, 'g', C_FC), I_('Creme fraiche', 60, 'g', C_CO), I_('Sauce truffe', 30, 'g', C_EP), I_('Parmesan', 15, 'g', C_CO)]),
+  F_('fv31', 'Pâtes au pesto rosso maison', DD, 'rapide', 20, 990, 24, 85, 62,
+    [I_('Pates', 110, 'g', C_FC), I_('Tomate', 62, 'g', C_FL), I_('Tomates sechees', 12, 'g', C_EP), I_('Ail', 0.5, 'gousse', C_FL), I_('Basilic frais', 18, 'g', C_FL),
+     I_('Pignons', 12, 'g', C_EP), I_('Huile olive', 50, 'ml', C_EP), I_('Parmesan', 10, 'g', C_CO), I_('Concentre de tomates', 2, 'g', C_EP)]),
+  F_('fv32', 'Carbonara (guanciale, pecorino)', DD, 'rapide', 20, 835, 29, 73, 47,
+    [I_('Pates', 100, 'g', C_FC), I_('Guanciale', 50, 'g', C_PR), I_('Pecorino', 25, 'g', C_CO), I_('Oeufs', 1, 'pc', C_CO)]),
+  F_('fv33', 'Pavé de saumon et pâtes au pesto', DD, 'normal', 20, 735, 38, 67, 34,
+    [I_('Pates', 90, 'g', C_FC), I_('Pave de saumon', 130, 'g', C_PR)].concat(pestoMaison_(0.75))),
+  F_('fv34', 'Pâtes à la crème et saumon', DD, 'rapide', 15, 675, 32, 75, 28,
+    [I_('Pates', 100, 'g', C_FC), I_('Saumon fume', 80, 'g', C_PR), I_('Creme fraiche', 60, 'g', C_CO)]),
+  F_('fv35', 'Gnocchis sauce petits pois et crème fraîche', DD, 'rapide', 15, 660, 20, 96, 21,
+    [I_('Gnocchis', 250, 'g', C_FC), I_('Petits pois', 120, 'g', C_SU), I_('Creme fraiche', 50, 'g', C_CO), I_('Parmesan', 15, 'g', C_CO)]),
+  F_('fv36', 'Lasagnes bolognaises maison', DD, 'long', 75, 620, 46, 63, 20,
+    [I_('Pates a lasagne', 60, 'g', C_FC), I_('Boeuf hache 5%', 120, 'g', C_PR), I_('Tomates concassees', 150, 'g', C_EP), I_('Oignon', 30, 'g', C_FL), I_('Bechamel', 100, 'g', C_CO), I_('Emmental rape', 25, 'g', C_CO)]),
+  F_('fv37', 'Lasagnes vegan maison', DD, 'long', 75, 655, 27, 101, 16,
+    [I_('Pates a lasagne', 60, 'g', C_FC), I_('Lentilles corail', 50, 'g', C_EP), I_('Tomates concassees', 150, 'g', C_EP), I_('Oignon', 30, 'g', C_FL), I_('Carotte', 60, 'g', C_FL), I_('Courgette', 100, 'g', C_FL), I_('Bechamel vegetale', 100, 'g', C_EP), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv38', 'Linguine cacio e pepe', DD, 'rapide', 15, 615, 25, 80, 21,
+    [I_('Linguine', 110, 'g', C_FC), I_('Pecorino', 40, 'g', C_CO), I_('Beurre', 10, 'g', C_CO)]),
+  F_('fv39', 'Salade de pâtes du Sud (fusillis, tomates cerises, pignons, tapenade)', DD, 'rapide', 15, 560, 14, 71, 25,
+    [I_('Pates', 90, 'g', C_FC), I_('Tomates cerises', 120, 'g', C_FL), I_('Pignons', 15, 'g', C_EP), I_('Tapenade', 30, 'g', C_EP), I_('Huile olive', 5, 'ml', C_EP)]),
+
+  // --- Salades ---
+  F_('fv40', 'Salade d\'Andalousie (mâche, jambon ibérique, burrata...)', DD, 'rapide', 10, 575, 34, 16, 41,
+    [I_('Mache', 60, 'g', C_FL), I_('Jambon iberique', 50, 'g', C_PR), I_('Tomates cerises', 100, 'g', C_FL), I_('Pignons', 10, 'g', C_EP), I_('Raisins', 60, 'g', C_FL), I_('Pistaches', 10, 'g', C_EP), I_('Burrata', 100, 'g', C_CO)]),
+  F_('fv41', 'Salade Delhaize « American Style »', DD, 'rapide', 2, 480, 22, 30, 30,
+    [I_('Salade Delhaize American Style', 1, 'pc', C_TR)]),
+  F_('fv42', 'Salade Rio Mare « Lentils »', DD, 'rapide', 2, 260, 18, 20, 11,
+    [I_('Salade Rio Mare Lentils', 1, 'boite', C_EP)]),
+  F_('fv43', 'Salade Delhaize « Kip Curry »', DD, 'rapide', 2, 450, 25, 35, 23,
+    [I_('Salade Delhaize Kip Curry', 1, 'pc', C_TR)]),
+  F_('fv44', 'Salade de riz, maïs, crevettes', DD, 'normal', 25, 530, 32, 70, 13,
+    [I_('Riz', 70, 'g', C_FC), I_('Mais', 80, 'g', C_EP), I_('Crevettes', 120, 'g', C_PR), I_('Tomates cerises', 80, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+  F_('fv45', 'Salade de riz, maïs, fèves, tomates, saumon (mayo sriracha)', DD, 'normal', 30, 770, 38, 78, 33,
+    [I_('Riz', 70, 'g', C_FC), I_('Mais', 60, 'g', C_EP), I_('Feves', 80, 'g', C_SU), I_('Tomates cerises', 80, 'g', C_FL), I_('Pave de saumon', 120, 'g', C_PR), I_('Mayonnaise', 20, 'g', C_EP), I_('Sriracha', 10, 'g', C_EP)]),
+  F_('fv46', 'Salade de lentilles (feta, maïs, oignons rouges, tomates cerises)', DD, 'normal', 25, 540, 27, 53, 22,
+    [I_('Lentilles vertes', 70, 'g', C_EP), I_('Feta', 50, 'g', C_CO), I_('Mais', 60, 'g', C_EP), I_('Oignon rouge', 30, 'g', C_FL), I_('Tomates cerises', 100, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv47', 'Salade d\'aubergines (tapas andalouses)', DD, 'normal', 35, 450, 9, 54, 22,
+    [I_('Aubergine', 300, 'g', C_FL), I_('Huile olive', 20, 'ml', C_EP), I_('Tomate', 100, 'g', C_FL), I_('Oignon rouge', 30, 'g', C_FL), I_('Baguette', 60, 'g', C_FC)]),
+  F_('fv48', 'Salade composée et toast de chèvre chaud', DD, 'rapide', 15, 645, 23, 45, 41,
+    [I_('Salade', 80, 'g', C_FL), I_('Chevre', 80, 'g', C_CO), I_('Baguette', 60, 'g', C_FC), I_('Miel', 10, 'g', C_EP), I_('Noix', 15, 'g', C_EP), I_('Tomates cerises', 80, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv49', 'Salade composée (iceberg, maïs, avocat, tomates, œufs)', DD, 'rapide', 10, 460, 18, 22, 32,
+    [I_('Salade iceberg', 100, 'g', C_FL), I_('Mais', 80, 'g', C_EP), I_('Avocat', 0.5, 'pc', C_FL), I_('Tomate', 100, 'g', C_FL), I_('Oeufs', 2, 'pc', C_CO), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv50', 'Falafels vegan et salade de boulgour', DD, 'rapide', 15, 690, 20, 93, 26,
+    [I_('Falafels', 150, 'g', C_SU), I_('Boulgour', 60, 'g', C_FC), I_('Concombre', 80, 'g', C_FL), I_('Poivron', 60, 'g', C_FL), I_('Oignon rouge', 20, 'g', C_FL), I_('Tomate', 80, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv51', 'Falafels et salade de lentilles (feta, maïs, tomates cerises)', DD, 'normal', 25, 770, 31, 80, 35,
+    [I_('Falafels', 150, 'g', C_SU), I_('Lentilles vertes', 50, 'g', C_EP), I_('Feta', 40, 'g', C_CO), I_('Oignon rouge', 20, 'g', C_FL), I_('Mais', 50, 'g', C_EP), I_('Tomates cerises', 80, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+
+  // --- Poisson ---
+  F_('fv52', 'Pavé de saumon et haricots verts', DD, 'normal', 20, 420, 34, 11, 25,
+    [I_('Pave de saumon', 150, 'g', C_PR), I_('Haricots verts', 200, 'g', C_FL), I_('Huile olive', 5, 'ml', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+  F_('fv53', 'Fish & chips', DD, 'rapide', 20, 820, 30, 86, 40,
+    [I_('Poisson pane', 200, 'g', C_SU), I_('Frites surgelees', 200, 'g', C_SU), I_('Sauce tartare', 30, 'g', C_EP)]),
+  F_('fv54', 'Wraps fromage frais et saumon fumé', DD, 'rapide', 10, 565, 29, 52, 27,
+    [I_('Tortilla ble', 2, 'pc', C_FC), I_('Philadelphia', 50, 'g', C_CO), I_('Saumon fume', 80, 'g', C_PR), I_('Salade', 20, 'g', C_FL), I_('Concombre', 50, 'g', C_FL)]),
+
+  // --- Street food, four, sandwichs ---
+  F_('fv55', 'Filet américain & frites', DD, 'rapide', 20, 660, 34, 50, 34,
+    [I_('Filet americain', 180, 'g', C_PR), I_('Frites surgelees', 200, 'g', C_SU), I_('Salade', 30, 'g', C_FL)]),
+  F_('fv56', 'Nachos de poulet (chips tortilla, cheddar, olives, poivrons)', DD, 'normal', 20, 810, 47, 59, 43,
+    [I_('Tortilla chips', 80, 'g', C_EP), I_('Blanc de poulet', 120, 'g', C_PR), I_('Cheddar', 50, 'g', C_CO), I_('Olives', 30, 'g', C_EP), I_('Poivron', 80, 'g', C_FL), I_('Sauce salsa', 50, 'g', C_EP)]),
+  F_('fv57', 'Tacos maison (nuggets, sauce blanche, frites allumettes)', DD, 'normal', 25, 920, 30, 89, 49,
+    [I_('Tortilla ble', 1, 'pc', C_FC), I_('Nuggets de poulet', 150, 'g', C_SU), I_('Frites allumettes', 120, 'g', C_SU), I_('Sauce blanche', 40, 'g', C_EP)]),
+  F_('fv58', 'Tenders de poulet (Air Fryer) et frites', DD, 'normal', 25, 635, 46, 75, 17,
+    [I_('Blanc de poulet', 150, 'g', C_PR), I_('Chapelure', 30, 'g', C_EP), I_('Oeufs', 0.5, 'pc', C_CO), I_('Frites surgelees', 200, 'g', C_SU), I_('Ketchup', 20, 'g', C_EP)]),
+  F_('fv59', 'Burgers veggie maison et frites de patates douces', DD, 'long', 45, 805, 27, 110, 28,
+    [I_('Pain burger', 1, 'pc', C_FC), I_('Haricots rouges', 150, 'g', C_EP), I_('Flocons avoine', 20, 'g', C_EP), I_('Oignon', 30, 'g', C_FL), I_('Tomate', 60, 'g', C_FL), I_('Salade', 20, 'g', C_FL),
+     I_('Sauce burger', 20, 'g', C_EP), I_('Patate douce', 250, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  F_('fv60', 'Pizza maison', DD, 'normal', 30, 680, 36, 83, 23,
+    [I_('Pate a pizza', 150, 'g', C_FC), I_('Sauce tomate', 60, 'g', C_EP), I_('Mozzarella', 80, 'g', C_CO), I_('Jambon blanc', 40, 'g', C_PR), I_('Champignons', 50, 'g', C_FL)]),
+  F_('fv61', 'Hot dog & frites', DD, 'rapide', 15, 890, 26, 106, 40,
+    [I_('Pain hot dog', 2, 'pc', C_FC), I_('Saucisses de Strasbourg', 100, 'g', C_PR), I_('Frites surgelees', 150, 'g', C_SU), I_('Ketchup', 20, 'g', C_EP), I_('Oignons frits', 10, 'g', C_EP)]),
+  F_('fv62', 'Croque-monsieur et salade de boulgour', DD, 'normal', 20, 690, 34, 78, 26,
+    [I_('Pain de mie', 4, 'tranche', C_FC), I_('Jambon blanc', 50, 'g', C_PR), I_('Emmental rape', 40, 'g', C_CO), I_('Beurre', 10, 'g', C_CO), I_('Boulgour', 40, 'g', C_FC), I_('Tomates cerises', 60, 'g', C_FL)]),
+  F_('fv63', 'Grilled cheese (cheddar, petits oignons, Philadelphia)', DD, 'rapide', 10, 615, 22, 50, 35,
+    [I_('Pain de mie', 4, 'tranche', C_FC), I_('Cheddar', 50, 'g', C_CO), I_('Philadelphia', 30, 'g', C_CO), I_('Oignon nouveau', 20, 'g', C_FL), I_('Beurre', 10, 'g', C_CO)]),
+  F_('fv64', 'Grilled chicken sandwich (poulet, cheddar, maïs)', DD, 'rapide', 15, 640, 42, 55, 27,
+    [I_('Pain de mie', 4, 'tranche', C_FC), I_('Blanc de poulet', 100, 'g', C_PR), I_('Cheddar', 40, 'g', C_CO), I_('Oignon nouveau', 20, 'g', C_FL), I_('Mais', 40, 'g', C_EP), I_('Beurre', 10, 'g', C_CO)]),
+  F_('fv65', 'Soupe de patate douce et carotte', 'diner', 'normal', 35, 250, 4, 44, 6,
+    [I_('Patate douce', 150, 'g', C_FL), I_('Carotte', 150, 'g', C_FL), I_('Oignon', 30, 'g', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+
+  // --- Collations (une part) ---
+  F_('fv66', 'Cookie double chocolat (1)', 'collation', 'long', 30, 190, 3, 23, 10,
+    [I_('Beurre', 8, 'g', C_CO), I_('Cassonade', 6, 'g', C_EP), I_('Sucre', 3, 'g', C_EP), I_('Oeufs', 0.06, 'pc', C_CO), I_('Farine', 12.5, 'g', C_FC), I_('Chocolat au lait', 5, 'g', C_EP), I_('Chocolat blanc', 5, 'g', C_EP)]),
+  F_('fv67', 'Petit gâteau pistache (1 part)', 'collation', 'long', 45, 200, 4, 20, 10,
+    [I_('Oeufs', 0.25, 'pc', C_CO), I_('Sucre', 10, 'g', C_EP), I_('Farine', 11, 'g', C_FC), I_('Beurre', 7.5, 'g', C_CO), I_('Pate de pistache', 5, 'g', C_EP), I_('Lait', 5, 'ml', C_CO)]),
+  F_('fv68', 'Banana bread (1 tranche)', 'collation', 'long', 55, 200, 5, 25, 9,
+    [I_('Banane', 0.2, 'pc', C_FL), I_('Oeufs', 0.2, 'pc', C_CO), I_('Beurre', 5, 'g', C_CO), I_('Farine d\'avoine', 18, 'g', C_FC), I_('Sucre', 4, 'g', C_EP), I_('Chocolat blanc', 4, 'g', C_EP), I_('Chocolat au lait', 4, 'g', C_EP)]),
+  F_('fv69', 'Matcha latte', 'collation', 'rapide', 5, 115, 6, 17, 3,
+    [I_('Matcha', 2, 'g', C_EP), I_('Lait', 150, 'ml', C_CO), I_('Sucre', 10, 'g', C_EP)])
+];
+RECIPES = RECIPES.concat(FAVORIS);
+
 var MEAL_SLOTS = [
   {key:'petit-dej', type:'petit-dej', part:0.25},
   {key:'dejeuner', type:'dejeuner', part:0.35},
@@ -93,6 +276,92 @@ var MEAL_SLOTS = [
 
 var TEMPS_ORDER = {rapide:0, normal:1, long:2};
 var JOURS = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+var TZ = 'Europe/Luxembourg';
+var APP_URL = 'https://antoinew209.github.io/coach-nutrition/';
+
+// ---------------------------------------------------------------------------
+// Restrictions alimentaires : les allergenes et regimes sont deduits des ingredients
+// (pas besoin de taguer chaque recette). Une nouvelle recette avec un ingredient absent
+// de cette table n'a aucun tag : l'ajouter ici si elle contient un allergene.
+// ---------------------------------------------------------------------------
+var ALLERGENES = ['gluten', 'lait', 'oeufs', 'arachides', 'fruits-coque', 'poisson', 'crustaces', 'soja', 'sesame'];
+var INGREDIENT_TAGS = {
+  'Flocons avoine': ['gluten'], 'Pain complet': ['gluten'], 'Farine': ['gluten'], 'Granola': ['gluten', 'fruits-coque', 'miel'],
+  'Tortilla ble': ['gluten'], 'Pates completes': ['gluten'], 'Sauce soja': ['gluten', 'soja'],
+  'Lait': ['lait'], 'Beurre': ['lait'], 'Yaourt grec': ['lait'], 'Parmesan': ['lait'], 'Fromage blanc': ['lait'],
+  'Emmental rape': ['lait'], 'Whey proteine': ['lait'],
+  'Oeufs': ['oeufs'], 'Mayonnaise legere': ['oeufs'],
+  'Beurre de cacahuete': ['arachides'], 'Noix': ['fruits-coque'],
+  'Thon en boite': ['poisson'], 'Saumon fume': ['poisson'], 'Filet de poisson blanc': ['poisson'],
+  'Crevettes': ['crustaces'],
+  'Tofu ferme': ['soja'], 'Edamame': ['soja'],
+  'Tahine': ['sesame'], 'Houmous': ['sesame'],
+  'Blanc de poulet': ['viande'], 'Cuisse de poulet': ['viande'], 'Escalope de dinde': ['viande'],
+  'Boeuf hache 5%': ['viande'], 'Steak de boeuf': ['viande'],
+  'Miel': ['miel'],
+  // --- ingredients des plats favoris (30/11) ; produits du commerce : tags prudents (composition inconnue) ---
+  'Chapelure': ['gluten'], 'Sauce gochujang': ['gluten', 'soja'], 'Wasa': ['gluten'], 'Pates': ['gluten'], 'Linguine': ['gluten'],
+  'Nuggets de poulet': ['gluten', 'viande'], 'Pain burger': ['gluten'], 'Gnocchis': ['gluten'], 'Pates a lasagne': ['gluten'],
+  'Bechamel': ['gluten', 'lait'], 'Bechamel vegetale': ['gluten', 'soja'], 'Pain de mie': ['gluten'], 'Boulgour': ['gluten'],
+  'Baguette': ['gluten'], 'Ramen instantane': ['gluten', 'soja'], 'Pate a pizza': ['gluten'], 'Pain hot dog': ['gluten'],
+  'Poisson pane': ['gluten', 'poisson'], 'Falafels': ['gluten'], 'Sauce huitre': ['gluten', 'soja'], 'Oignons frits': ['gluten'],
+  'Farine d\'avoine': ['gluten'], 'Sauce sesame': ['gluten', 'soja', 'sesame'],
+  'Creme fraiche': ['lait'], 'Burrata': ['lait'], 'Philadelphia': ['lait'], 'Cheddar': ['lait'], 'Feta': ['lait'], 'Chevre': ['lait'],
+  'Pecorino': ['lait'], 'Mozzarella': ['lait'], 'Sauce truffe': ['lait'], 'Chocolat au lait': ['lait'], 'Chocolat blanc': ['lait'],
+  'Sauce blanche': ['lait', 'oeufs'], 'Mayonnaise': ['oeufs'], 'Sauce tartare': ['oeufs'], 'Sauce burger': ['oeufs'],
+  'Filet americain': ['viande', 'oeufs'],
+  'Sauce satay': ['arachides', 'soja'],
+  'Pignons': ['fruits-coque'], 'Pistaches': ['fruits-coque'], 'Noix de cajou': ['fruits-coque'], 'Pate de pistache': ['fruits-coque'],
+  'Pave de saumon': ['poisson'], 'Saumon frais': ['poisson'], 'Sauce poisson': ['poisson'], 'Tobiko': ['poisson'],
+  'Salade Rio Mare Lentils': ['poisson'],
+  'Graines de sesame': ['sesame'], 'Huile de sesame': ['sesame'],
+  'Rumsteak': ['viande'], 'Jambon iberique': ['viande'], 'Chicken wings': ['viande'], 'Jambon blanc': ['viande'],
+  'Saucisses a la citronnelle': ['viande'], 'Saucisses de Strasbourg': ['viande'], 'Guanciale': ['viande'],
+  'Hauts de cuisse de poulet': ['viande'],
+  'Salade Delhaize American Style': ['viande', 'oeufs', 'lait', 'gluten'], 'Salade Delhaize Kip Curry': ['viande', 'oeufs', 'lait', 'gluten']
+};
+var REGIME_EXCLUT = {
+  omnivore: [],
+  vegetarien: ['viande', 'poisson', 'crustaces'],
+  vegan: ['viande', 'poisson', 'crustaces', 'oeufs', 'lait', 'miel']
+};
+
+function norm_(s) {
+  return String(s || '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+function recipeTags(r) {
+  var tags = {};
+  (r.ingredients || []).forEach(function (ing) {
+    (INGREDIENT_TAGS[ing.nom] || []).forEach(function (t) { tags[t] = true; });
+  });
+  return tags;
+}
+
+function recipeAllowed(r, restr) {
+  if (!r) return false;
+  if (!restr) return true;
+  var tags = recipeTags(r);
+  var interdits = (REGIME_EXCLUT[restr.regime] || []).concat(restr.allergenes || []);
+  for (var i = 0; i < interdits.length; i++) if (tags[interdits[i]]) return false;
+  var noms = [norm_(r.nom)].concat((r.ingredients || []).map(function (ing) { return norm_(ing.nom); }));
+  var exclus = (restr.exclus || []).map(norm_).filter(Boolean);
+  for (var j = 0; j < exclus.length; j++) {
+    for (var k = 0; k < noms.length; k++) if (noms[k].indexOf(exclus[j]) >= 0) return false;
+  }
+  return true;
+}
+
+function normalizeRestrictions(r) {
+  r = r || {};
+  var exclus = Array.isArray(r.exclus) ? r.exclus : String(r.exclus || '').split(',');
+  return {
+    regime: REGIME_EXCLUT[r.regime] ? r.regime : 'omnivore',
+    allergenes: (Array.isArray(r.allergenes) ? r.allergenes : []).filter(function (a) { return ALLERGENES.indexOf(a) >= 0; }),
+    exclus: exclus.map(function (s) { return String(s).trim().slice(0, 40); }).filter(Boolean).slice(0, 30)
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Entry points
@@ -104,12 +373,19 @@ function doPost(e) {
 }
 
 function doGet(e) {
+  // Le service worker du telephone demande le texte de la derniere notification (push sans contenu).
+  if (e.parameter.push != null) return json_(pushMessage_(String(e.parameter.push)));
   var body = {fn: e.parameter.fn, key: e.parameter.key, args: []};
   return handle(body);
 }
 
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
 function handle(body) {
   var out;
+  var lock = null;
   try {
     var apiKey = PropertiesService.getScriptProperties().getProperty('API_KEY');
     if (!apiKey || body.key !== apiKey) {
@@ -120,13 +396,18 @@ function handle(body) {
       if (typeof FUNCTIONS[fn] !== 'function') {
         out = {error: 'fonction inconnue: ' + fn};
       } else {
+        // un seul acces a db.json a la fois (app, raccourci iOS, rappels du soir)
+        lock = LockService.getScriptLock();
+        lock.waitLock(20000);
         out = {result: FUNCTIONS[fn].apply(null, args)};
       }
     }
   } catch (err) {
     out = {error: String(err)};
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (e2) {} }
   }
-  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  return json_(out);
 }
 
 var FUNCTIONS = {
@@ -134,6 +415,20 @@ var FUNCTIONS = {
   saveProfile: function (profile) {
     var db = loadDb();
     db.profile = normalizeProfile(profile);
+    ensureWeek(db, false);
+    rebuildList_(db); // la portion de la 2e personne est relative a vos calories
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Repas partages : profil de la 2e personne + grille habituelle. La grille s'applique aux semaines
+  // suivantes et, dans la semaine en cours, aux jours a venir (aujourd'hui compris).
+  savePartage: function (p) {
+    var db = loadDb();
+    db.partage = normalizePartage(p);
+    ensureWeek(db, false);
+    var idx = todayIndex_(), def = defaultPersonnes(db);
+    JOURS.forEach(function (j, i) { if (i >= idx) db.week.personnes[j] = def[j]; });
+    rebuildList_(db);
     saveDb(db);
     return getSnapshot(db);
   },
@@ -154,8 +449,8 @@ var FUNCTIONS = {
     ensureWeek(db, false);
     var day = db.week.plan[jour];
     var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
-    day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id, db.profile.objectif);
-    db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes);
+    day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id, ctx_(db));
+    rebuildList_(db);
     saveDb(db);
     return getSnapshot(db);
   },
@@ -167,10 +462,10 @@ var FUNCTIONS = {
     n = Math.round(Number(n));
     if (!n || n < 1) n = 1;
     if (n > 20) n = 20;
-    if (!db.week.personnes) db.week.personnes = defaultPersonnes();
+    if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
     if (!db.week.personnes[jour]) db.week.personnes[jour] = {};
     db.week.personnes[jour][slotKey] = n;
-    db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes);
+    rebuildList_(db);
     saveDb(db);
     return getSnapshot(db);
   },
@@ -181,25 +476,102 @@ var FUNCTIONS = {
     saveDb(db);
     return getSnapshot(db);
   },
+  // Restrictions (regime, allergenes, ingredients a eviter) : remplace seulement les repas
+  // de la semaine qui ne les respectent plus, sans toucher aux autres.
+  saveRestrictions: function (r) {
+    var db = loadDb();
+    db.restrictions = normalizeRestrictions(r);
+    ensureWeek(db, false);
+    repairPlan_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Agenda Google : auto = true -> lit l'agenda maintenant (jours restants de la semaine) et a chaque
+  // nouvelle semaine ; auto = false -> revient a l'emploi du temps saisi a la main (semaines suivantes).
+  syncCalendar: function (auto) {
+    var db = loadDb();
+    if (auto === true || auto === false) db.calendar.auto = auto;
+    ensureWeek(db, false);
+    if (auto !== false) applyCalendar_(db, todayIndex_());
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  savePush: function (sid, sub, quiet) {
+    var db = loadDb();
+    if (!/^[\w-]{10,40}$/.test(String(sid)) || !sub || !PUSH_HOSTS.test(String(sub.endpoint || ''))) throw new Error('abonnement invalide');
+    db.push.subs = db.push.subs.filter(function (x) { return x.sid !== sid && x.endpoint !== sub.endpoint; });
+    db.push.subs.push({sid: sid, endpoint: sub.endpoint, at: new Date().toISOString()});
+    if (!quiet) pushAll_(db, {title: 'Coach Nutrition', body: 'Notifications activées ✓'}, sid);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Seances habituelles : s'appliquent aux semaines suivantes et, dans la semaine en cours, aux jours
+  // a venir (aujourd'hui compris) sans reponse ; un jour deja confirme ou annule ne bouge pas.
+  saveSportHabits: function (habits) {
+    var db = loadDb();
+    db.sportHabits = normalizeSportHabits(habits);
+    ensureWeek(db, false);
+    var idx = todayIndex_();
+    JOURS.forEach(function (j, i) {
+      var e = db.week.sport[j];
+      if (i < idx || (e && e.statut !== 'prevu')) return;
+      var h = db.sportHabits[j];
+      if (h) db.week.sport[j] = {type: h.type, dureeMin: h.dureeMin, statut: 'prevu', source: 'habitude'};
+      else delete db.week.sport[j];
+    });
+    rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Reponse du matin (ou ajout d'une seance imprevue) : action 'confirme' | 'annule' | 'ajoute'.
+  setSport: function (jour, action, type, dureeMin) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    if (JOURS.indexOf(jour) < 0) throw new Error('jour inconnu');
+    var e = db.week.sport[jour];
+    if (action === 'ajoute') {
+      var n = normalizeSportEntry_({type: type, dureeMin: dureeMin});
+      if (!n) throw new Error('type de seance inconnu');
+      db.week.sport[jour] = {type: n.type, dureeMin: n.dureeMin, statut: 'confirme', source: 'ajout'};
+    } else if (action === 'confirme' || action === 'annule') {
+      if (!e) throw new Error('aucune seance ce jour-la');
+      e.statut = action;
+    } else {
+      throw new Error('action inconnue');
+    }
+    rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  setNotifs: function (prefs) {
+    var db = loadDb();
+    db.notifs = normalizeNotifs(prefs);
+    saveDb(db);
+    return getSnapshot(db);
+  },
   // Point d'entree pour les sources externes (ex: raccourci iOS lisant Apple Sante) :
   // poids -> met a jour le profil + recalcule calories/macros si les stats sont connues ;
-  // seance -> ajoute une ligne a l'historique d'activite (purement informatif, v1).
+  // seance / seances -> historique d'activite (purement informatif). Une meme seance renvoyee
+  // plusieurs fois (raccourci lance a chaque ouverture) remplace la precedente au lieu de se dupliquer.
   checkin: function (payload) {
     payload = payload || {};
     var db = loadDb();
     if (!db.poidsHistory) db.poidsHistory = [];
     if (!db.activityLog) db.activityLog = [];
-    var date = (typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)) ? payload.date : isoDate(new Date());
-    var caloriesChanged = false;
+    var date = (typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)) ? payload.date : todayIso_();
 
+    // Le planning de la semaine n'est PAS regenere ici : avec une pesee automatique chaque matin, il
+    // changerait tous les jours (et la liste de courses deja faite avec). Les nouvelles calories
+    // s'appliquent a la semaine suivante, ou tout de suite via « Regenerer toute la semaine ».
     var poids = Number(payload.poids);
     if (poids > 0) {
       poids = Math.round(poids * 10) / 10;
-      db.profile.stats.poids = poids;
       db.poidsHistory = db.poidsHistory.filter(function (e) { return e.date !== date; });
       db.poidsHistory.push({date: date, poids: poids});
       db.poidsHistory.sort(function (a, b) { return a.date.localeCompare(b.date); });
-      if (db.poidsHistory.length > 90) db.poidsHistory = db.poidsHistory.slice(-90);
+      if (db.poidsHistory.length > 730) db.poidsHistory = db.poidsHistory.slice(-730);
+      // le profil suit la pesee la plus recente (une ancienne pesee rattrapee ne l'ecrase pas)
+      db.profile.stats.poids = db.poidsHistory[db.poidsHistory.length - 1].poids;
 
       var recalc = recalcCalories(db.profile);
       if (recalc) {
@@ -207,32 +579,50 @@ var FUNCTIONS = {
         db.profile.proteinPct = recalc.proteinPct;
         db.profile.carbPct = recalc.carbPct;
         db.profile.fatPct = recalc.fatPct;
-        caloriesChanged = true;
       }
     }
 
-    var seance = payload.seance;
-    if (seance && seance.type) {
-      db.activityLog.push({
-        date: date,
-        source: String(seance.source || 'Basic-Fit').slice(0, 40),
-        type: String(seance.type).slice(0, 60),
-        dureeMin: Number(seance.dureeMin) || null,
-        kcal: Number(seance.kcal) || null
-      });
-      db.activityLog.sort(function (a, b) { return a.date.localeCompare(b.date); });
-      if (db.activityLog.length > 60) db.activityLog = db.activityLog.slice(-60);
-    }
+    var seances = Array.isArray(payload.seances) ? payload.seances : (payload.seance ? [payload.seance] : []);
+    var datesSeances = {};
+    seances.forEach(function (seance) {
+      var s = normalizeSeance(seance, date);
+      if (!s) return;
+      db.activityLog = db.activityLog.filter(function (e) { return seanceKey(e) !== seanceKey(s); });
+      db.activityLog.push(s);
+      datesSeances[s.date] = true;
+    });
+    db.activityLog.sort(function (a, b) { return (a.date + (a.debut || '')).localeCompare(b.date + (b.debut || '')); });
+    if (db.activityLog.length > 300) db.activityLog = db.activityLog.slice(-300);
 
     ensureWeek(db, false);
-    if (caloriesChanged) {
-      db.week.plan = generatePlan(db.week.schedule, db.profile);
-      db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes);
-    }
+    // une seance reellement faite confirme le sport du jour (meme annule le matin, ou imprevu)
+    Object.keys(datesSeances).forEach(function (d) { confirmeParSeances_(db, d); });
+    rebuildList_(db); // calories (portion de la 2e personne) ou seances ont pu changer
     saveDb(db);
     return getSnapshot(db);
   }
 };
+
+// Seance venue d'Apple Sante (Garmin Connect, Basic-Fit, ...) ou saisie : {source, type, debut, dureeMin, distanceKm, kcal}.
+function normalizeSeance(s, dateDefaut) {
+  if (!s || !s.type) return null;
+  var num = function (v) { var n = Number(String(v == null ? '' : v).replace(',', '.')); return n > 0 ? Math.round(n * 10) / 10 : null; };
+  var debut = String(s.debut || '');
+  var m = /(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/.exec(debut);
+  return {
+    date: m ? m[1] : ((typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date)) ? s.date : dateDefaut),
+    debut: m ? m[2] + ':' + m[3] : '',
+    source: String(s.source || 'Apple Santé').slice(0, 40),
+    type: String(s.type).slice(0, 60),
+    dureeMin: num(s.dureeMin),
+    distanceKm: num(s.distanceKm),
+    kcal: num(s.kcal)
+  };
+}
+
+function seanceKey(s) {
+  return [s.date, norm_(s.source), norm_(s.type), s.debut || Math.round(s.dureeMin || 0)].join('|');
+}
 
 // Reprend la formule de Mifflin-St Jeor utilisee par le calculateur cote client,
 // pour recalculer calories/macros automatiquement quand le poids est mis a jour
@@ -269,7 +659,7 @@ function targetKcalFor(profile, slotKey) {
 }
 
 function recipesFor(type) {
-  return RECIPES.filter(function (r) { return r.type === type; });
+  return RECIPES.filter(function (r) { return r.types ? r.types.indexOf(type) >= 0 : r.type === type; });
 }
 
 function collectUsedIds(plan, exceptJour, exceptSlot) {
@@ -294,54 +684,214 @@ function scoreRecipe(r, targetKcal, objectif) {
   return score;
 }
 
-function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId, objectif) {
-  var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
-  var maxOrder = TEMPS_ORDER[dayTemps] != null ? TEMPS_ORDER[dayTemps] : 2;
-  var candidates = recipesFor(slot.type).filter(function (r) {
-    return TEMPS_ORDER[r.temps] <= maxOrder && r.id !== excludeId;
-  });
-  if (candidates.length === 0) {
-    candidates = recipesFor(slot.type).filter(function (r) { return r.id !== excludeId; });
-  }
-  var fresh = candidates.filter(function (r) { return !usedIds[r.id]; });
-  var pool = fresh.length > 0 ? fresh : candidates;
-  pool.sort(function (a, b) { return scoreRecipe(a, targetKcal, objectif) - scoreRecipe(b, targetKcal, objectif); });
-  return pool[0] || candidates[0];
+function ctx_(db) {
+  return {objectif: db.profile.objectif, restrictions: db.restrictions, recent: recentMap_(db)};
 }
 
-function generatePlan(schedule, profile) {
+// ---------------------------------------------------------------------------
+// Dejeuner et diner (choix de l'utilisateur, 30/11) : uniquement ses plats favoris (les recettes
+// generiques ne servent qu'en secours, si aucun favori ne respecte les restrictions), choisis pour
+// la VARIETE ; la portion de chaque plat est ajustee au budget calorique du repas (ex. carbonara
+// x0,8), dans la liste de courses comme a l'affichage. Petit-dejeuner et collation : comme avant
+// (recette la plus proche du budget, portion normale).
+// ---------------------------------------------------------------------------
+var PLAT_SLOTS = ['dejeuner', 'diner'];
+var PORTION_MIN = 0.5, PORTION_MAX = 1.5;
+var RECENT_PENALITE = 0.25; // poids d'un plat servi la semaine precedente (tirage)
+var RANDOM_ = function () { return Math.random(); };
+
+function portionPour_(r, targetKcal) {
+  return Math.max(PORTION_MIN, Math.min(PORTION_MAX, Math.round(targetKcal / r.kcal * 20) / 20));
+}
+
+function avecPortion_(r, p) {
+  var c = {};
+  for (var k in r) c[k] = r[k];
+  c.portion = p;
+  return c;
+}
+
+// Recettes du type pour ce repas, restrictions appliquees (favoris d'abord au dejeuner/diner).
+function candidatsRepas_(slotKey, restrictions) {
+  var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
+  var allowed = recipesFor(slot.type).filter(function (r) { return recipeAllowed(r, restrictions); });
+  if (PLAT_SLOTS.indexOf(slotKey) >= 0) {
+    var favs = allowed.filter(function (r) { return r.fav; });
+    if (favs.length) return favs;
+  }
+  return allowed;
+}
+
+// Plats de la semaine precedente : moins de chances de revenir tout de suite.
+function recentMap_(db) {
+  var m = {};
+  (db.recent || []).forEach(function (id) { m[id] = true; });
+  return m;
+}
+
+function idsDuPlan_(plan) {
+  var ids = [];
+  JOURS.forEach(function (j) {
+    MEAL_SLOTS.forEach(function (s) { var r = plan && plan[j] && plan[j][s.key]; if (r) ids.push(r.id); });
+  });
+  return ids;
+}
+
+// Retourne null si aucune recette du type ne respecte les restrictions (le repas reste vide).
+// excludeId (🔄) n'est ecarte que s'il reste une autre recette compatible.
+function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId, ctx) {
+  ctx = ctx || {};
+  var maxOrder = TEMPS_ORDER[dayTemps] != null ? TEMPS_ORDER[dayTemps] : 2;
+  var allowed = candidatsRepas_(slotKey, ctx.restrictions);
+  if (allowed.length === 0) return null;
+  var others = allowed.filter(function (r) { return r.id !== excludeId; });
+  if (others.length > 0) allowed = others;
+  var candidates = allowed.filter(function (r) { return TEMPS_ORDER[r.temps] <= maxOrder; });
+  if (candidates.length === 0) candidates = allowed;
+  var fresh = candidates.filter(function (r) { return !usedIds[r.id]; });
+  var pool = fresh.length > 0 ? fresh : candidates;
+
+  if (PLAT_SLOTS.indexOf(slotKey) < 0) {
+    pool.sort(function (a, b) { return scoreRecipe(a, targetKcal, ctx.objectif) - scoreRecipe(b, targetKcal, ctx.objectif); });
+    return pool[0];
+  }
+  // Plats : on ecarte ceux qu'il faudrait reduire ou agrandir au-dela des bornes, puis tirage au sort
+  // (plat de la semaine passee x0,25 ; en perte de gras, un peu plus de chances aux plats proteines).
+  var dansBornes = pool.filter(function (r) { var x = targetKcal / r.kcal; return x >= PORTION_MIN && x <= PORTION_MAX; });
+  if (dansBornes.length) pool = dansBornes;
+  var recent = ctx.recent || {};
+  var poids = pool.map(function (r) {
+    var w = recent[r.id] ? RECENT_PENALITE : 1;
+    if (ctx.objectif === 'perte-gras') w *= 0.7 + 0.6 * Math.min(1, (4 * r.proteines / r.kcal) / 0.3);
+    return w;
+  });
+  var total = poids.reduce(function (a, b) { return a + b; }, 0), x = RANDOM_() * total, i = 0;
+  while (i < pool.length - 1 && x >= poids[i]) { x -= poids[i]; i++; }
+  return avecPortion_(pool[i], portionPour_(pool[i], targetKcal));
+}
+
+function generatePlan(schedule, profile, restrictions, recent) {
   var plan = {};
-  var usedByType = {};
+  var used = {}; // un plat ne revient pas dans la semaine, meme s'il sert au dejeuner comme au diner
+  var ctx = {objectif: profile.objectif, restrictions: restrictions, recent: recent || {}};
   JOURS.forEach(function (jour) {
     var dayTemps = schedule[jour] || 'normal';
     plan[jour] = {};
     MEAL_SLOTS.forEach(function (slot) {
-      usedByType[slot.key] = usedByType[slot.key] || {};
       var target = targetKcalFor(profile, slot.key);
-      var pick = pickRecipe(slot.key, dayTemps, target, usedByType[slot.key], null, profile.objectif);
+      var pick = pickRecipe(slot.key, dayTemps, target, used, null, ctx);
       plan[jour][slot.key] = pick;
-      usedByType[slot.key][pick.id] = true;
+      if (pick) used[pick.id] = true;
     });
   });
   return plan;
 }
 
-function defaultPersonnes() {
+// Recalcule un repas de la semaine en cours (en evitant les recettes deja ailleurs dans la semaine).
+function regenSlot_(db, jour, slotKey) {
+  var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
+  db.week.plan[jour][slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, null, ctx_(db));
+}
+
+// Apres un changement de restrictions : seuls les repas devenus interdits (ou vides) sont remplaces.
+function repairPlan_(db) {
+  var changed = false;
+  JOURS.forEach(function (jour) {
+    MEAL_SLOTS.forEach(function (slot) {
+      var meal = db.week.plan[jour][slot.key];
+      if (meal && recipeAllowed(meal, db.restrictions)) return;
+      regenSlot_(db, jour, slot.key);
+      changed = true;
+    });
+  });
+  if (changed) rebuildList_(db);
+  return changed;
+}
+
+// Nombre de recettes compatibles avec les restrictions, par repas (affiche dans l'onglet Profil).
+function compatCounts_(restrictions) {
+  var out = {};
+  MEAL_SLOTS.forEach(function (slot) {
+    // au dejeuner/diner : vos plats favoris (les recettes generiques ne servent qu'en secours)
+    var all = recipesFor(slot.type);
+    if (PLAT_SLOTS.indexOf(slot.key) >= 0) all = all.filter(function (r) { return r.fav; });
+    out[slot.key] = {ok: all.filter(function (r) { return recipeAllowed(r, restrictions); }).length, total: all.length};
+  });
+  return out;
+}
+
+// Nombre de personnes par repas au debut de chaque semaine : 2 pour les repas partages habituels.
+function defaultPersonnes(db) {
+  var hab = db && db.partage && db.partage.habitudes;
   var p = {};
   JOURS.forEach(function (j) {
     p[j] = {};
-    MEAL_SLOTS.forEach(function (s) { p[j][s.key] = 1; });
+    MEAL_SLOTS.forEach(function (s) { p[j][s.key] = (hab && hab[j] && hab[j][s.key]) ? 2 : 1; });
   });
   return p;
 }
 
-function buildShoppingList(plan, previousList, personnes) {
+// ---------------------------------------------------------------------------
+// Repas partages a deux : la 2e personne a son propre profil (meme calcul que l'utilisateur) ;
+// sa portion = ses calories / celles de l'utilisateur (ex. 0,8). Un repas a n personnes compte :
+// la portion de l'utilisateur (x facteur sport) + celle de la 2e personne + 1 par invite au-dela.
+// Meme regime : les restrictions de l'utilisateur valent pour les repas partages.
+// ---------------------------------------------------------------------------
+function normalizePartage(p) {
+  p = p || {};
+  var hab = {};
+  JOURS.forEach(function (j) {
+    hab[j] = {};
+    MEAL_SLOTS.forEach(function (s) { hab[j][s.key] = !!(p.habitudes && p.habitudes[j] && p.habitudes[j][s.key]); });
+  });
+  var q = p.profil2;
+  var profil2 = null;
+  if (q) {
+    var n = normalizeProfile({objectif: q.objectif, stats: q});
+    profil2 = {prenom: String(q.prenom || '').trim().slice(0, 30), objectif: n.objectif,
+      sexe: n.stats.sexe, age: n.stats.age, poids: n.stats.poids, taille: n.stats.taille, activite: n.stats.activite};
+  }
+  return {habitudes: hab, profil2: profil2};
+}
+
+function calories2_(db) {
+  var q = db.partage && db.partage.profil2;
+  if (!q) return null;
+  var r = recalcCalories({objectif: q.objectif, stats: q});
+  return r ? r.calories : null;
+}
+
+// Portion de la 2e personne relativement a celle de l'utilisateur (1 si son profil est incomplet).
+function ratio2_(db) {
+  var c2 = calories2_(db), c1 = db.profile.calories;
+  if (!c2 || !c1) return 1;
+  return Math.max(0.5, Math.min(1.5, Math.round(c2 / c1 * 20) / 20));
+}
+
+// Portions totales d'un repas : n personnes, facteur sport de l'utilisateur, ratio de la 2e personne.
+// p : portion du plat ajustee a votre budget ; la 2e personne mange r2 fois votre portion de base,
+// un invite une portion normale de la recette.
+function portionsRepas_(n, f, r2, p) {
+  n = n || 1;
+  p = p || 1;
+  return p * (f + (n >= 2 ? r2 : 0)) + Math.max(0, n - 2);
+}
+
+function rebuildList_(db) {
+  db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes, sportFacteurs_(db), ratio2_(db));
+}
+
+// facteurs[jour] : portions agrandies les jours de sport (dejeuner, diner, collation ; la portion de
+// l'utilisateur seulement, pas celles des autres personnes du repas). r2 : portion de la 2e personne.
+function buildShoppingList(plan, previousList, personnes, facteurs, r2) {
   var totals = {}; // key "nom|unite" -> {nom, unite, categorie, qte}
   JOURS.forEach(function (jour) {
     MEAL_SLOTS.forEach(function (slot) {
       var recette = plan[jour][slot.key];
       if (!recette) return;
-      var portions = (personnes && personnes[jour] && personnes[jour][slot.key]) || 1;
+      var n = (personnes && personnes[jour] && personnes[jour][slot.key]) || 1;
+      var f = facteurs && facteurs[jour] && SPORT_SLOTS.indexOf(slot.key) >= 0 ? facteurs[jour].facteur : 1;
+      var portions = portionsRepas_(n, f, r2 || 1, recette.portion);
       recette.ingredients.forEach(function (ing) {
         var key = ing.nom + '|' + ing.unite;
         if (!totals[key]) totals[key] = {key: key, nom: ing.nom, unite: ing.unite, categorie: ing.categorie, qte: 0};
@@ -378,19 +928,122 @@ function isoDate(d) {
 }
 
 function ensureWeek(db, force) {
-  var weekStart = isoDate(mondayOf(new Date()));
+  var weekStart = addDaysIso_(todayIso_(), -todayIndex_()); // lundi, heure de Luxembourg
   if (force || !db.week || db.week.weekStart !== weekStart) {
-    var plan = generatePlan(db.schedule, db.profile);
-    var personnes = defaultPersonnes();
-    db.week = {
-      weekStart: weekStart,
-      schedule: JSON.parse(JSON.stringify(db.schedule)),
-      plan: plan,
-      personnes: personnes,
-      shoppingList: buildShoppingList(plan, force ? null : (db.week && db.week.shoppingList), personnes)
-    };
+    // Agenda Google active : le temps de cuisine de chaque jour vient des soirees libres de la semaine ;
+    // si l'agenda ne repond pas, l'emploi du temps saisi a la main prend le relais.
+    var schedule = JSON.parse(JSON.stringify(db.schedule));
+    if (db.calendar && db.calendar.auto) {
+      try {
+        var cal = calendarWeek_(weekStart);
+        schedule = cal.schedule;
+        db.calendar.detail = cal.detail;
+        db.calendar.weekStart = weekStart;
+        db.calendar.at = new Date().toISOString();
+        db.calendar.erreur = '';
+      } catch (err) {
+        db.calendar.erreur = String(err).slice(0, 200);
+      }
+    }
+    // plats de la semaine qui se termine (ou du planning qu'on regenere) : moins de chances de revenir
+    if (db.week && db.week.plan) db.recent = force ? (db.recent || []).concat(idsDuPlan_(db.week.plan)) : idsDuPlan_(db.week.plan);
+    var plan = generatePlan(schedule, db.profile, db.restrictions, recentMap_(db));
+    var personnes = defaultPersonnes(db);
+    var oldList = force ? null : (db.week && db.week.shoppingList);
+    // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
+    var sport = (force && db.week && db.week.weekStart === weekStart && db.week.sport) ? db.week.sport : sportFromHabits_(db.sportHabits);
+    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, shoppingList: oldList};
+    rebuildList_(db);
   }
-  if (!db.week.personnes) db.week.personnes = defaultPersonnes();
+  if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
+  if (!db.week.sport) db.week.sport = sportFromHabits_(db.sportHabits);
+}
+
+// ---------------------------------------------------------------------------
+// Sport : seances habituelles (profil) -> semaine. Les jours de sport, les portions du dejeuner,
+// du diner et de la collation grossissent d'une part de la depense de la seance : la moitie en
+// perte de gras (les estimations surestiment, et c'est le deficit qui fait maigrir), tout sinon.
+// Le matin, l'utilisateur confirme ou annule ; une seance remontee par Apple Sante confirme d'elle-meme.
+// statut : 'prevu' (habitude, pas de reponse = maintenu), 'confirme', 'annule'.
+// ---------------------------------------------------------------------------
+var SPORT_TYPES = {musculation: {label: 'Musculation', met: 5.0}, course: {label: 'Course', met: 9.8},
+  velo: {label: 'Vélo', met: 7.5}, autre: {label: 'Sport', met: 6.0}};
+var SPORT_SLOTS = ['dejeuner', 'diner', 'collation'];
+var SPORT_PART = {'perte-gras': 0.5, 'maintien': 1.0, 'prise-muscle': 1.0};
+var SPORT_FACTEUR_MAX = 1.6;
+
+function normalizeSportEntry_(e) {
+  if (!e || !SPORT_TYPES[e.type]) return null;
+  var d = Math.round(Number(e.dureeMin));
+  return {type: e.type, dureeMin: d >= 10 && d <= 300 ? d : 60};
+}
+
+function normalizeSportHabits(h) {
+  var out = {};
+  JOURS.forEach(function (j) { out[j] = normalizeSportEntry_(h && h[j]); });
+  return out;
+}
+
+function sportFromHabits_(habits) {
+  var out = {};
+  JOURS.forEach(function (j) {
+    var e = habits && habits[j];
+    if (e) out[j] = {type: e.type, dureeMin: e.dureeMin, statut: 'prevu', source: 'habitude'};
+  });
+  return out;
+}
+
+function sportKcal_(db, e) {
+  var poids = (db.profile.stats && db.profile.stats.poids) || 75;
+  return Math.round(SPORT_TYPES[e.type].met * poids * e.dureeMin / 60);
+}
+
+// {jour: {kcal, extra, facteur}} pour les jours avec une seance non annulee.
+function sportFacteurs_(db) {
+  var out = {};
+  var sport = (db.week && db.week.sport) || {};
+  var part = SPORT_PART[db.profile.objectif] || 1;
+  JOURS.forEach(function (j) {
+    var e = sport[j];
+    if (!e || e.statut === 'annule' || !SPORT_TYPES[e.type]) return;
+    var base = 0;
+    SPORT_SLOTS.forEach(function (k) { var m = db.week.plan[j] && db.week.plan[j][k]; if (m) base += m.kcal * (m.portion || 1); });
+    var kcal = sportKcal_(db, e), extra = Math.round(kcal * part);
+    var f = base ? 1 + extra / base : 1;
+    f = Math.min(SPORT_FACTEUR_MAX, Math.round(f * 20) / 20);
+    out[j] = {kcal: kcal, extra: extra, facteur: f};
+  });
+  return out;
+}
+
+// Type de seance a partir du libelle Apple Sante / Garmin / Basic-Fit.
+function sportTypeDe_(libelle) {
+  var t = norm_(libelle);
+  if (/course|run|jog|footing|trail/.test(t)) return 'course';
+  if (/muscu|strength|force|weight|halter|functional|fonctionnel|crossfit|hiit/.test(t)) return 'musculation';
+  if (/velo|cycl|bike|spinning|biking/.test(t)) return 'velo';
+  return 'autre';
+}
+
+// Seances reelles d'un jour de la semaine en cours (journal d'activite) -> confirme le sport du jour.
+function confirmeParSeances_(db, date) {
+  var idx = Math.round((Date.parse(date + 'T12:00:00Z') - Date.parse(db.week.weekStart + 'T12:00:00Z')) / 864e5);
+  if (idx < 0 || idx > 6) return;
+  var jour = JOURS[idx];
+  var seances = db.activityLog.filter(function (s) { return s.date === date; });
+  if (!seances.length) return;
+  var duree = 0, principale = seances[0];
+  seances.forEach(function (s) {
+    duree += s.dureeMin || 0;
+    if ((s.dureeMin || 0) > (principale.dureeMin || 0)) principale = s;
+  });
+  var avant = db.week.sport[jour];
+  db.week.sport[jour] = {
+    type: sportTypeDe_(principale.type),
+    dureeMin: Math.round(duree) || (avant && avant.dureeMin) || 60,
+    statut: 'confirme',
+    source: 'seance'
+  };
 }
 
 function normalizeProfile(p) {
@@ -430,7 +1083,13 @@ function defaultDb() {
     lundi: 'rapide', mardi: 'normal', mercredi: 'normal', jeudi: 'rapide',
     vendredi: 'normal', samedi: 'long', dimanche: 'long'
   });
-  return {profile: profile, schedule: schedule, week: null, poidsHistory: [], activityLog: []};
+  return {profile: profile, schedule: schedule, week: null, poidsHistory: [], activityLog: [],
+    restrictions: normalizeRestrictions(null), calendar: {auto: false}, push: {subs: []}, notifs: normalizeNotifs(null)};
+}
+
+function normalizeNotifs(p) {
+  p = p || {};
+  return {demain: p.demain !== false, courses: p.courses !== false, pesee: p.pesee !== false, sport: p.sport !== false};
 }
 
 function getSnapshot(db) {
@@ -443,7 +1102,19 @@ function getSnapshot(db) {
     recipes: RECIPES,
     week: db.week,
     poidsHistory: db.poidsHistory || [],
-    activityLog: db.activityLog || []
+    activityLog: db.activityLog || [],
+    restrictions: db.restrictions,
+    compat: compatCounts_(db.restrictions),
+    calendar: db.calendar,
+    notifs: db.notifs,
+    sportHabits: db.sportHabits,
+    sportFacteurs: sportFacteurs_(db),
+    partage: db.partage,
+    calories2: calories2_(db),
+    ratio2: ratio2_(db),
+    today: JOURS[todayIndex_()],
+    pushCount: db.push.subs.length,
+    vapid: vapidPublic_()
   };
 }
 
@@ -468,10 +1139,277 @@ function loadDb() {
   if (!db.schedule) db.schedule = defaultDb().schedule;
   if (!db.poidsHistory) db.poidsHistory = [];
   if (!db.activityLog) db.activityLog = [];
+  db.restrictions = normalizeRestrictions(db.restrictions);
+  if (!db.calendar) db.calendar = {auto: false};
+  if (!db.push || !Array.isArray(db.push.subs)) db.push = {subs: []};
+  db.notifs = normalizeNotifs(db.notifs);
+  db.sportHabits = normalizeSportHabits(db.sportHabits);
+  db.partage = normalizePartage(db.partage);
   return db;
 }
 
 function saveDb(db) {
   var file = getDbFile();
   file.setContent(JSON.stringify(db));
+}
+
+// ---------------------------------------------------------------------------
+// Dates (heure de Luxembourg, quel que soit le fuseau du projet Apps Script)
+// ---------------------------------------------------------------------------
+function todayIso_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+// 0 = lundi ... 6 = dimanche
+function todayIndex_() { return Number(Utilities.formatDate(new Date(), TZ, 'u')) - 1; }
+function addDaysIso_(iso, n) {
+  var d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------
+// Agenda Google -> temps de cuisine par jour
+// Minutes libres dans la fenetre ou l'on cuisine (soiree en semaine, journee le week-end),
+// sur tous les agendas affiches dans Google Agenda. Evenements « toute la journee » et
+// invitations refusees ignores.
+// ---------------------------------------------------------------------------
+var CAL_FENETRES = {semaine: ['17:30', '21:30'], weekend: ['10:00', '21:30']};
+var CAL_SEUILS = {long: 150, normal: 60}; // minutes libres : >= 150 batch, >= 60 normal, sinon rapide
+
+function tempsPourMinutes_(libres) {
+  return libres >= CAL_SEUILS.long ? 'long' : (libres >= CAL_SEUILS.normal ? 'normal' : 'rapide');
+}
+
+function minutesOccupees_(intervals) {
+  intervals = intervals.filter(function (x) { return x[1] > x[0]; }).sort(function (a, b) { return a[0] - b[0]; });
+  var total = 0, cur = null;
+  intervals.forEach(function (x) {
+    if (!cur || x[0] > cur[1]) { if (cur) total += cur[1] - cur[0]; cur = [x[0], x[1]]; }
+    else if (x[1] > cur[1]) cur[1] = x[1];
+  });
+  if (cur) total += cur[1] - cur[0];
+  return total / 60000;
+}
+
+function calendarWeek_(weekStartIso) {
+  var debutSemaine = Utilities.parseDate(weekStartIso + ' 00:00', TZ, 'yyyy-MM-dd HH:mm');
+  var finSemaine = Utilities.parseDate(addDaysIso_(weekStartIso, 7) + ' 00:00', TZ, 'yyyy-MM-dd HH:mm');
+  var events = [];
+  CalendarApp.getAllCalendars().forEach(function (c) {
+    if (c.isHidden() || !c.isSelected()) return;
+    c.getEvents(debutSemaine, finSemaine).forEach(function (ev) {
+      if (ev.isAllDayEvent()) return;
+      var statut = null;
+      try { statut = ev.getMyStatus(); } catch (err) {}
+      if (statut === CalendarApp.GuestStatus.NO) return;
+      events.push([ev.getStartTime().getTime(), ev.getEndTime().getTime()]);
+    });
+  });
+  var schedule = {}, detail = {};
+  JOURS.forEach(function (jour, i) {
+    var iso = addDaysIso_(weekStartIso, i);
+    var f = i >= 5 ? CAL_FENETRES.weekend : CAL_FENETRES.semaine;
+    var a = Utilities.parseDate(iso + ' ' + f[0], TZ, 'yyyy-MM-dd HH:mm').getTime();
+    var b = Utilities.parseDate(iso + ' ' + f[1], TZ, 'yyyy-MM-dd HH:mm').getTime();
+    var busy = events.map(function (e) { return [Math.max(e[0], a), Math.min(e[1], b)]; });
+    var libres = Math.max(0, Math.round((b - a) / 60000 - minutesOccupees_(busy)));
+    schedule[jour] = tempsPourMinutes_(libres);
+    detail[jour] = {date: iso, libres: libres, fenetre: f[0] + '-' + f[1]};
+  });
+  return {schedule: schedule, detail: detail};
+}
+
+// Applique l'agenda aux jours >= fromIdx de la semaine en cours : seuls les jours dont le temps
+// de cuisine change voient leurs repas recalcules (les jours passes ne bougent jamais).
+function applyCalendar_(db, fromIdx) {
+  var cal = calendarWeek_(db.week.weekStart);
+  db.calendar.detail = cal.detail;
+  db.calendar.weekStart = db.week.weekStart;
+  db.calendar.at = new Date().toISOString();
+  db.calendar.erreur = '';
+  var changes = [];
+  JOURS.forEach(function (jour, i) {
+    if (i < fromIdx || db.week.schedule[jour] === cal.schedule[jour]) return;
+    db.week.schedule[jour] = cal.schedule[jour];
+    MEAL_SLOTS.forEach(function (slot) { regenSlot_(db, jour, slot.key); });
+    changes.push(jour);
+  });
+  if (changes.length) rebuildList_(db);
+  db.calendar.changes = changes;
+  return changes;
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (Web Push vers l'app ecran d'accueil de l'iPhone), meme mecanique que le portail
+// de revisions : le push ne porte aucun contenu (pas de chiffrement), le service worker demande le
+// texte avec l'identifiant du telephone (doGet ?push=<sid>). Seule la signature VAPID (ES256) est
+// calculee ici, en JavaScript pur.
+// ---------------------------------------------------------------------------
+var PUSH_HOSTS = /^https:\/\/([\w-]+\.)*(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+
+// Texte de la derniere notification, pour un telephone abonne (pas de donnee sensible : noms de recettes).
+function pushMessage_(sid) {
+  var db = loadDb();
+  if (!db.push.subs.some(function (x) { return x.sid === sid; })) return {};
+  var m = JSON.parse(PropertiesService.getScriptProperties().getProperty('PUSH_MSG') || '{}');
+  return m.at && Date.now() - m.at < 86400000 ? m : {};
+}
+
+// Envoie msg a tous les abonnements (ou seulement `only`) ; un abonnement que le service de push
+// dit disparu (404/410) est retire. Le db est modifie, a l'appelant de le sauver.
+function pushAll_(db, msg, only) {
+  PropertiesService.getScriptProperties().setProperty('PUSH_MSG', JSON.stringify({title: msg.title, body: msg.body, at: Date.now()}));
+  var res = {sent: 0, gone: 0, failed: 0};
+  db.push.subs = db.push.subs.filter(function (s) {
+    if (only && s.sid !== only) return true;
+    var code = 0;
+    try {
+      var r = UrlFetchApp.fetch(s.endpoint, {method: 'post', payload: '', muteHttpExceptions: true,
+        headers: {TTL: '43200', Urgency: 'normal', Authorization: vapidHeader_(s.endpoint)}});
+      code = r.getResponseCode();
+      if (code >= 300) console.warn('push ' + code + ' ' + r.getContentText().slice(0, 200));
+    } catch (err) { console.warn('push ' + err); }
+    if (code === 404 || code === 410) { res.gone++; return false; }
+    if (code >= 200 && code < 300) { res.sent++; s.ok = new Date().toISOString(); s.fails = 0; }
+    else { res.failed++; s.fails = (s.fails || 0) + 1; }
+    return true;
+  });
+  return res;
+}
+
+// ---------- Rappels : vers 8h et vers 19h (declencheurs poses par `installer`) ----------
+function rappels() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var db = loadDb();
+    var soir = Number(Utilities.formatDate(new Date(), TZ, 'H')) >= 12;
+    var idx = todayIndex_();
+    ensureWeek(db, false);
+    var parts = [];
+    if (!soir) {
+      var s = db.week.sport[JOURS[idx]];
+      if (db.notifs.sport && s && s.statut === 'prevu') {
+        parts.push('Séance de ' + SPORT_TYPES[s.type].label.toLowerCase() + ' prévue aujourd\'hui (' + s.dureeMin + ' min) : confirmez ou annulez dans l\'app.');
+      }
+      if (idx === 0 && db.notifs.courses) parts.push(coursesText_(db));
+      if (db.notifs.pesee && !peseeRecente_(db, 3)) parts.push('Pas de pesée depuis 3 jours : pensez à vous peser.');
+    } else {
+      // l'agenda a pu changer depuis lundi : on recale les jours a partir de demain
+      if (db.calendar.auto) { try { applyCalendar_(db, idx + 1); } catch (err) { db.calendar.erreur = String(err).slice(0, 200); } }
+      if (db.notifs.demain && idx < 6) parts.push(demainText_(db, JOURS[idx + 1]));
+    }
+    parts = parts.filter(Boolean);
+    if (parts.length && db.push.subs.length) {
+      Logger.log(parts.join(' ') + ' -> ' + JSON.stringify(pushAll_(db, {title: 'Coach Nutrition', body: parts.join(' ')})));
+    } else {
+      Logger.log('rien a envoyer');
+    }
+    saveDb(db);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function coursesText_(db) {
+  var list = db.week.shoppingList;
+  var reste = list.items.filter(function (it) { return !list.checked[it.key]; }).length;
+  return 'Nouvelle semaine : planning prêt, ' + reste + ' article' + (reste > 1 ? 's' : '') + ' sur la liste de courses.';
+}
+
+function peseeRecente_(db, jours) {
+  var last = db.poidsHistory.length ? db.poidsHistory[db.poidsHistory.length - 1].date : '';
+  return last >= addDaysIso_(todayIso_(), 1 - jours);
+}
+
+function demainText_(db, jour) {
+  var day = db.week.plan[jour];
+  if (!day) return '';
+  var dj = day['dejeuner'], dn = day['diner'];
+  var bouts = [];
+  if (dj) bouts.push('déjeuner ' + dj.nom);
+  if (dn) bouts.push('dîner ' + dn.nom + ' (' + dn.minutes + ' min)');
+  if (!bouts.length) return '';
+  var txt = 'Demain : ' + bouts.join(', ') + '.';
+  var sp = db.week.sport[jour], f = sportFacteurs_(db)[jour];
+  if (sp && f) txt += ' Séance de ' + SPORT_TYPES[sp.type].label.toLowerCase() + ' (' + sp.dureeMin + ' min) : portions ×' + String(f.facteur).replace('.', ',') + '.';
+  if (db.week.schedule[jour] === 'long') txt += ' Journée batch : prévoyez du temps pour cuisiner.';
+  return txt;
+}
+
+// ---------- VAPID (RFC 8292) : un JWT signe en ES256 sur P-256 ----------
+var P256_ = null;
+function p256_() {
+  return P256_ = P256_ || {
+    p: BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff'),
+    n: BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551'),
+    a: BigInt(-3),
+    G: [BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'), BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5')]
+  };
+}
+function mod_(a, m) { var r = a % m; return r < BigInt(0) ? r + m : r; }
+function inv_(a, m) {  // Euclide etendu
+  var t = BigInt(0), nt = BigInt(1), r = m, nr = mod_(a, m);
+  while (nr !== BigInt(0)) { var q = r / nr; var x = t - q * nt; t = nt; nt = x; x = r - q * nr; r = nr; nr = x; }
+  return mod_(t, m);
+}
+function ecAdd_(P, Q) {
+  var p = p256_().p, l;
+  if (!P) return Q;
+  if (!Q) return P;
+  if (P[0] === Q[0]) {
+    if (mod_(P[1] + Q[1], p) === BigInt(0)) return null;
+    l = mod_((BigInt(3) * P[0] * P[0] + p256_().a) * inv_(BigInt(2) * P[1], p), p);
+  } else l = mod_((Q[1] - P[1]) * inv_(Q[0] - P[0], p), p);
+  var x = mod_(l * l - P[0] - Q[0], p);
+  return [x, mod_(l * (P[0] - x) - P[1], p)];
+}
+function ecMul_(k, P) {
+  var R = null, A = P;
+  while (k > BigInt(0)) { if (k & BigInt(1)) R = ecAdd_(R, A); A = ecAdd_(A, A); k >>= BigInt(1); }
+  return R;
+}
+function toBytes_(x) { var h = x.toString(16).padStart(64, '0'), b = []; for (var i = 0; i < 64; i += 2) b.push(parseInt(h.slice(i, i + 2), 16)); return b; }
+function fromBytes_(b) { return BigInt('0x' + b.map(function (x) { return ((x + 256) % 256).toString(16).padStart(2, '0'); }).join('')); }
+function b64u_(bytes) { return Utilities.base64EncodeWebSafe(bytes.map(function (x) { return x > 127 ? x - 256 : x; })).replace(/=+$/, ''); }
+function randScalar_() {  // 3 UUID aleatoires (122 bits chacun), reduits mod n
+  var h = '';
+  for (var i = 0; i < 3; i++) h += Utilities.getUuid().replace(/-/g, '');
+  return mod_(BigInt('0x' + h), p256_().n - BigInt(1)) + BigInt(1);
+}
+function vapidKeys_() {
+  var sp = PropertiesService.getScriptProperties();
+  var d = sp.getProperty('VAPID_D');
+  if (!d) {
+    var k = randScalar_(), Q = ecMul_(k, p256_().G);
+    d = k.toString(16);
+    sp.setProperties({VAPID_D: d, VAPID_PUB: b64u_([4].concat(toBytes_(Q[0]), toBytes_(Q[1])))});
+  }
+  return {d: BigInt('0x' + d), pub: sp.getProperty('VAPID_PUB')};
+}
+function es256_(input, d) {
+  var z = fromBytes_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, input, Utilities.Charset.UTF_8));
+  var n = p256_().n;
+  for (;;) {
+    var k = randScalar_(), R = ecMul_(k, p256_().G), r = mod_(R[0], n);
+    if (r === BigInt(0)) continue;
+    var s = mod_(inv_(k, n) * (z + r * d), n);
+    if (s !== BigInt(0)) return toBytes_(r).concat(toBytes_(s));
+  }
+}
+function vapidHeader_(endpoint) {
+  var key = vapidKeys_(), aud = /^https:\/\/[^/]+/.exec(endpoint)[0];
+  var enc = function (o) { return b64u_(Utilities.newBlob(JSON.stringify(o)).getBytes()); };
+  var head = enc({typ: 'JWT', alg: 'ES256'}) + '.' + enc({aud: aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP_URL});
+  return 'vapid t=' + head + '.' + b64u_(es256_(head, key.d)) + ', k=' + key.pub;
+}
+function vapidPublic_() { return PropertiesService.getScriptProperties().getProperty('VAPID_PUB') || ''; }
+
+// A lancer UNE fois depuis l'editeur (et accepter les autorisations) AVANT de deployer :
+// cles VAPID, rappels vers 8h et 19h, autorisation de lecture de l'agenda.
+function installer() {
+  vapidKeys_();
+  CalendarApp.getAllCalendars();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'rappels') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('rappels').timeBased().everyDays(1).atHour(8).nearMinute(0).inTimezone(TZ).create();
+  ScriptApp.newTrigger('rappels').timeBased().everyDays(1).atHour(19).nearMinute(0).inTimezone(TZ).create();
+  Logger.log('Installe : rappels vers 8h et 19h, agenda autorise, cle de notification prete.');
 }

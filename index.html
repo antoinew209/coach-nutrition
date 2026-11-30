@@ -48,7 +48,34 @@
   .item-row.checked .item-text{color:var(--muted);text-decoration:line-through;}
   .item-text{font-size:0.9rem;flex:1;}
   label{font-size:0.82rem;color:var(--muted);display:block;margin:10px 0 4px;}
-  input[type=number], select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:0.95rem;background:#fff;color:var(--text);}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .chips label, .check-row{display:flex;align-items:center;gap:6px;margin:0;color:var(--text);font-size:0.85rem;}
+  .chips label{border:1px solid var(--border);border-radius:999px;padding:5px 10px;background:#fff;}
+  .chips input, .check-row input{width:17px;height:17px;accent-color:var(--accent);margin:0;flex:none;}
+  .check-row{padding:6px 0;align-items:flex-start;}
+  .chart-wrap{margin-top:10px;}
+  .chart-wrap svg{width:100%;height:auto;display:block;}
+  .range-btns{display:flex;gap:6px;margin-top:8px;}
+  .range-btns button{flex:1;border:1px solid var(--border);background:#fff;color:var(--muted);border-radius:8px;padding:6px;font-size:0.78rem;cursor:pointer;}
+  .range-btns button.active{background:var(--accent-light);color:var(--accent);border-color:var(--accent);font-weight:600;}
+  .meal-empty{color:var(--danger);}
+  .sport-line{font-size:0.8rem;color:var(--accent);background:var(--accent-light);border-radius:8px;padding:6px 9px;margin-bottom:4px;}
+  .sport-line.annule{color:var(--muted);background:#f1f3f0;text-decoration:line-through;}
+  .sport-today h3{margin:0 0 4px;font-size:1rem;}
+  .sport-today .btn-row{display:flex;gap:8px;margin-top:10px;}
+  .sport-today .btn-row button{flex:1;}
+  .habit-row{display:flex;align-items:center;gap:8px;padding:5px 0;}
+  .habit-row span{font-size:0.88rem;width:80px;flex:none;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;}
+  .share-grid{width:100%;border-collapse:collapse;font-size:0.8rem;}
+  .share-grid th{font-weight:500;color:var(--muted);padding:4px 2px;text-align:center;}
+  .share-grid td{padding:5px 2px;text-align:center;border-top:1px solid var(--border);}
+  .share-grid td:first-child, .share-grid th:first-child{text-align:left;}
+  .share-grid input{width:19px;height:19px;accent-color:var(--accent);}
+  .meal-share{font-size:0.72rem;color:var(--accent);}
+  .habit-row select{flex:1 1 auto;width:auto;min-width:0;}
+  .habit-row input[type=number]{width:76px;flex:none;}
+  input[type=text], input[type=number], select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:0.95rem;background:#fff;color:var(--text);}
   .schedule-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;}
   .schedule-row span{font-size:0.88rem;width:90px;flex:none;}
   .macro-line{font-size:0.8rem;color:var(--muted);margin-top:6px;}
@@ -79,6 +106,7 @@
   </div>
 
   <section class="tab active" id="tab-planning">
+    <div id="sportToday"></div>
     <button class="secondary" id="regenWeekBtn" type="button" style="margin-bottom:12px;">🔄 Régénérer toute la semaine</button>
     <div id="planningList"></div>
   </section>
@@ -123,12 +151,85 @@
 
     <div class="card">
       <h3 style="margin-top:0;">Suivi poids &amp; activité</h3>
+      <div class="macro-line" id="poidsSummary"></div>
+      <div class="chart-wrap" id="poidsChart"></div>
+      <div class="range-btns" id="poidsRange">
+        <button type="button" data-range="30">1 mois</button>
+        <button type="button" data-range="90" class="active">3 mois</button>
+        <button type="button" data-range="0">Tout</button>
+      </div>
       <label for="fCheckinPoids">Pesée d'aujourd'hui (kg)</label>
       <input type="number" id="fCheckinPoids" min="30" max="300" step="0.1">
       <button class="secondary" id="checkinBtn" type="button" style="margin-top:8px;width:100%;">⚖️ Enregistrer la pesée</button>
-      <div class="macro-line" id="poidsHistoryLine" style="margin-top:10px;"></div>
-      <div class="macro-line" id="activityLogLine" style="margin-top:6px;"></div>
-      <p class="macro-line" style="margin-top:10px;">Si vos stats (âge/taille/activité) sont déjà renseignées ci-dessus, enregistrer une pesée recalcule automatiquement vos calories/macros. Sur iPhone, un raccourci Apple Santé peut envoyer automatiquement votre poids (1byone) et vos séances (Basic-Fit) ici — voir le README du dépôt.</p>
+      <div class="macro-line" id="activityLogLine" style="margin-top:10px;"></div>
+      <p class="macro-line" style="margin-top:10px;">Une pesée recalcule vos calories/macros (si âge, taille et activité sont renseignés) ; le planning de la semaine en cours ne change pas, les nouvelles calories s'appliquent dès lundi ou via « Régénérer toute la semaine ». Sur iPhone, un raccourci Apple Santé peut envoyer ici votre poids (1byone) et vos séances (Garmin Connect, Basic-Fit) — voir le README du dépôt.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Repas partagés</h3>
+      <div class="grid2">
+        <div><label for="p2Prenom">Prénom</label><input type="text" id="p2Prenom" maxlength="30" placeholder="facultatif"></div>
+        <div><label for="p2Objectif">Son objectif</label><select id="p2Objectif">
+          <option value="perte-gras">Perte de gras</option><option value="maintien">Maintien</option><option value="prise-muscle">Prise de muscle</option></select></div>
+        <div><label for="p2Sexe">Sexe</label><select id="p2Sexe"><option value="homme">Homme</option><option value="femme">Femme</option></select></div>
+        <div><label for="p2Age">Âge</label><input type="number" id="p2Age" min="10" max="100" step="1"></div>
+        <div><label for="p2Poids">Poids (kg)</label><input type="number" id="p2Poids" min="30" max="300" step="0.5"></div>
+        <div><label for="p2Taille">Taille (cm)</label><input type="number" id="p2Taille" min="100" max="250" step="1"></div>
+      </div>
+      <label for="p2Activite">Son niveau d'activité</label>
+      <select id="p2Activite">
+        <option value="sedentaire">Sédentaire (peu/pas de sport)</option>
+        <option value="leger">Légèrement actif (1-3 sport/sem)</option>
+        <option value="modere">Modérément actif (3-5 sport/sem)</option>
+        <option value="intense">Très actif (sport quotidien)</option>
+      </select>
+      <div class="macro-line" id="p2Line"></div>
+      <label>Repas pris à deux chaque semaine</label>
+      <table class="share-grid" id="shareGrid"></table>
+      <button class="primary" id="savePartageBtn" type="button" style="margin-top:12px;">Enregistrer les repas partagés</button>
+      <p class="macro-line" style="margin-top:8px;">Même régime pour vous deux : les recettes sont choisies pour vous, et l'autre portion est ajustée à ses besoins (liste de courses comprise). Le sélecteur 👥 d'un repas reste possible pour une exception ou un invité (portion entière). La grille s'applique dès aujourd'hui et à chaque nouvelle semaine.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Sport habituel</h3>
+      <div id="habitsEditor"></div>
+      <button class="primary" id="saveHabitsBtn" type="button" style="margin-top:12px;">Enregistrer mes séances habituelles</button>
+      <p class="macro-line" style="margin-top:8px;">Les jours de sport, les portions du déjeuner, du dîner et de la collation grossissent (liste de courses comprise) : la moitié de la dépense estimée de la séance en perte de gras, toute la dépense sinon. Le matin d'une séance, une notification vous demande de la confirmer ou de l'annuler ; sans réponse, elle reste prévue. Une séance remontée par Garmin ou Basic-Fit (Apple Santé) la confirme d'elle-même.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Restrictions alimentaires</h3>
+      <label for="fRegime">Régime</label>
+      <select id="fRegime">
+        <option value="omnivore">Sans restriction</option>
+        <option value="vegetarien">Végétarien</option>
+        <option value="vegan">Végétalien (vegan)</option>
+      </select>
+      <label>Allergies / intolérances</label>
+      <div class="chips" id="allergenesEditor"></div>
+      <label for="fExclus">Ingrédients à éviter (séparés par des virgules)</label>
+      <input type="text" id="fExclus" placeholder="ex : champignons, avocat">
+      <div class="macro-line" id="compatLine"></div>
+      <button class="primary" id="saveRestrictionsBtn" type="button" style="margin-top:12px;">Enregistrer les restrictions</button>
+      <p class="macro-line" style="margin-top:8px;">Seuls les repas de la semaine qui ne respectent plus vos restrictions sont remplacés. Allergènes déduits des ingrédients des recettes : vérifiez toujours les étiquettes.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Agenda Google</h3>
+      <label class="check-row"><input type="checkbox" id="fCalAuto"> Adapter chaque semaine le temps de cuisine à mon agenda</label>
+      <button class="secondary" id="calSyncBtn" type="button" style="margin-top:8px;width:100%;">📅 Relire mon agenda maintenant</button>
+      <div class="macro-line" id="calDetail" style="margin-top:8px;"></div>
+      <p class="macro-line" style="margin-top:8px;">Temps libre le soir (17h30–21h30 en semaine, 10h–21h30 le week-end) : moins d'1 h → Rapide, 1 h à 2 h 30 → Normal, au-delà → Batch. Les jours passés ne bougent pas ; seuls les jours dont le temps change ont de nouveaux repas. Désactivé, l'emploi du temps ci-dessous s'applique.</p>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Notifications</h3>
+      <label class="check-row"><input type="checkbox" data-notif="sport"> Le matin vers 8 h d'une séance prévue : la confirmer ou l'annuler</label>
+      <label class="check-row"><input type="checkbox" data-notif="demain"> Chaque soir vers 19 h : les repas du lendemain</label>
+      <label class="check-row"><input type="checkbox" data-notif="courses"> Le lundi vers 8 h : planning et liste de courses de la semaine</label>
+      <label class="check-row"><input type="checkbox" data-notif="pesee"> Le matin vers 8 h, si aucune pesée depuis 3 jours</label>
+      <button class="primary" id="pushBtn" type="button" style="margin-top:10px;">🔔 Activer les notifications sur cet appareil</button>
+      <p class="macro-line" id="pushHint" style="margin-top:8px;"></p>
     </div>
 
     <div class="card">
@@ -325,18 +426,33 @@ function formatDate(iso) {
 function renderPlanning() {
   var el = document.getElementById('planningList');
   if (!STATE.week) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
+  renderSportToday();
   var html = '';
+  var facteurs = STATE.sportFacteurs || {};
+  var sport = STATE.week.sport || {};
   JOURS.forEach(function(jour){
     var temps = STATE.week.schedule[jour];
+    var sp = sport[jour], f = facteurs[jour];
     html += '<div class="card day-card"><h3>' + JOUR_LABEL[jour] +
       ' <span class="badge ' + temps + '">' + TEMPS_LABEL[temps] + '</span></h3>';
+    if (sp) {
+      html += '<div class="sport-line' + (sp.statut === 'annule' ? ' annule' : '') + '">' + SPORT_ICON[sp.type] + ' ' +
+        SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min' +
+        (sp.statut === 'annule' ? ' — annulée' : (f ? ' · portions ×' + facteurTxt(f.facteur) + ' (déj., dîner, collation)' : '')) +
+        (sp.statut === 'confirme' ? ' ✓' : '') + '</div>';
+    }
     SLOTS.forEach(function(slot){
       var meal = STATE.week.plan[jour][slot.key];
       var personnes = (STATE.week.personnes && STATE.week.personnes[jour] && STATE.week.personnes[jour][slot.key]) || 1;
+      var fx = f && SPORT_SLOTS.indexOf(slot.key) >= 0 ? f.facteur : 1;
+      var pp = (meal && meal.portion) || 1; // portion ajustée à votre budget (vos plats)
+      var px = Math.round(pp * fx * 20) / 20;
       html += '<div class="meal-row">' +
         '<div class="meal-label">' + slot.label + '</div>' +
-        '<div class="meal-info"><div class="meal-name">' + (meal ? meal.nom : '—') + '</div>' +
-        (meal ? '<div class="meal-kcal">' + meal.kcal + ' kcal · ' + meal.minutes + ' min</div>' : '') +
+        '<div class="meal-info"><div class="meal-name">' + (meal ? esc(meal.nom) : '—') + '</div>' +
+        (meal ? '<div class="meal-kcal">' + Math.round(meal.kcal * pp * fx) + ' kcal' + (px !== 1 ? ' (portion ×' + facteurTxt(px) + ')' : '') + ' · ' + meal.minutes + ' min</div>' +
+                partageTxt(personnes, pp * fx, pp)
+              : '<div class="meal-kcal meal-empty">Aucune recette compatible avec vos restrictions</div>') +
         '</div>' +
         '<select class="people-select" data-personnes-jour="' + jour + '" data-personnes-slot="' + slot.key + '" title="Nombre de personnes pour ce repas">' +
         [1,2,3].map(function(n){ return '<option value="' + n + '"' + (n === personnes ? ' selected' : '') + '>👥' + n + '</option>'; }).join('') +
@@ -421,6 +537,11 @@ function renderProfil() {
   document.getElementById('fActivite').value = stats.activite || 'modere';
   updateMacroPreview();
   renderCheckinHistory();
+  renderRestrictions();
+  renderCalendar();
+  renderNotifs();
+  renderHabits();
+  renderPartage();
 
   var editor = document.getElementById('scheduleEditor');
   var html = '';
@@ -453,19 +574,239 @@ function updateMacroPreview() {
   document.getElementById(id).addEventListener('input', updateMacroPreview);
 });
 
-function renderCheckinHistory() {
-  var ph = STATE.poidsHistory || [];
-  var phEl = document.getElementById('poidsHistoryLine');
-  phEl.textContent = ph.length
-    ? 'Historique poids : ' + ph.slice(-8).reverse().map(function(e){ return e.poids + ' kg (' + e.date.slice(5) + ')'; }).join(' · ')
-    : 'Aucune pesée enregistrée encore.';
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+}
+function kg(x, signe) {
+  var t = Math.abs(x).toLocaleString('fr-FR', {minimumFractionDigits:1, maximumFractionDigits:1});
+  return (signe ? (x > 0.05 ? '+' : (x < -0.05 ? '−' : '')) : (x < 0 ? '−' : '')) + t;
+}
+function dayNum(iso) { return Math.round(Date.parse(iso + 'T12:00:00Z') / 864e5); }
+function shortDate(iso) { var d = new Date(iso + 'T12:00:00Z'); return d.toLocaleDateString('fr-FR', {day:'numeric', month:'short', timeZone:'UTC'}); }
 
+function renderCheckinHistory() {
+  renderPoidsChart();
   var al = STATE.activityLog || [];
   var alEl = document.getElementById('activityLogLine');
   alEl.textContent = al.length
-    ? 'Dernières séances : ' + al.slice(-5).reverse().map(function(e){ return e.type + ' (' + e.date.slice(5) + ')'; }).join(' · ')
+    ? 'Dernières séances : ' + al.slice(-6).reverse().map(function(e){
+        var det = [e.dureeMin ? Math.round(e.dureeMin) + ' min' : '', e.distanceKm ? kg(e.distanceKm) + ' km' : ''].filter(Boolean).join(', ');
+        return e.type + (det ? ' ' + det : '') + ' (' + shortDate(e.date) + (e.source ? ', ' + e.source : '') + ')';
+      }).join(' · ')
     : 'Aucune séance enregistrée encore.';
 }
+
+// Courbe du poids : pesées (points) + moyenne glissante sur 7 jours (ligne), qui lisse l'eau et le sel.
+var POIDS_RANGE = 90;
+try { var r0 = localStorage.getItem('cn-poids-range'); if (r0 != null) POIDS_RANGE = Number(r0); } catch(e) {}
+function moyenne7(ph, iso) {
+  var d = dayNum(iso), xs = ph.filter(function(q){ var n = dayNum(q.date); return n > d - 7 && n <= d; });
+  return xs.reduce(function(s, q){ return s + q.poids; }, 0) / xs.length;
+}
+function renderPoidsChart() {
+  var ph = STATE.poidsHistory || [];
+  var el = document.getElementById('poidsChart'), sum = document.getElementById('poidsSummary');
+  document.querySelectorAll('#poidsRange button').forEach(function(b){ b.classList.toggle('active', Number(b.getAttribute('data-range')) === POIDS_RANGE); });
+  document.getElementById('poidsRange').style.display = ph.length >= 2 ? '' : 'none';
+  if (ph.length < 2) {
+    el.innerHTML = '';
+    sum.textContent = ph.length ? 'Une pesée (' + kg(ph[0].poids) + ' kg) : la courbe apparaît dès la deuxième.' : 'Aucune pesée enregistrée encore.';
+    return;
+  }
+  var last = ph[ph.length - 1];
+  var from = POIDS_RANGE ? dayNum(last.date) - POIDS_RANGE + 1 : dayNum(ph[0].date);
+  var pts = ph.filter(function(p){ return dayNum(p.date) >= from; });
+  if (pts.length < 2) pts = ph.slice(-2);
+  var avg = pts.map(function(p){ return moyenne7(ph, p.date); });
+
+  // Tendance : pente (moindres carrés) des pesées des 28 derniers jours, en kg par semaine.
+  var d28 = ph.filter(function(p){ return dayNum(p.date) > dayNum(last.date) - 28; });
+  var pente = null;
+  if (d28.length >= 4 && dayNum(last.date) - dayNum(d28[0].date) >= 10) {
+    var mx = 0, my = 0;
+    d28.forEach(function(p){ mx += dayNum(p.date); my += p.poids; });
+    mx /= d28.length; my /= d28.length;
+    var num = 0, den = 0;
+    d28.forEach(function(p){ var dx = dayNum(p.date) - mx; num += dx * (p.poids - my); den += dx * dx; });
+    pente = den ? num / den * 7 : null;
+  }
+  var txt = 'Dernière pesée : ' + kg(last.poids) + ' kg (' + shortDate(last.date) + ') · moyenne 7 j : ' + kg(moyenne7(ph, last.date)) + ' kg';
+  txt += ' · sur la période : ' + kg(avg[avg.length - 1] - avg[0], true) + ' kg';
+  if (pente != null) {
+    txt += ' · tendance 4 semaines : ' + kg(pente, true) + ' kg/sem';
+    if (STATE.profile && STATE.profile.objectif === 'perte-gras') {
+      var lo = last.poids * 0.005, hi = last.poids * 0.01;
+      txt += pente > -0.1 ? ' (stable : en perte de gras, visez −' + kg(lo) + ' à −' + kg(hi) + ' kg/sem)'
+           : pente < -hi * 1.2 ? ' (rapide : au-delà de 1 %/sem, risque de perdre du muscle)'
+           : ' (dans le rythme conseillé, 0,5 à 1 % du poids par semaine)';
+    }
+  }
+  sum.textContent = txt;
+
+  var W = 600, H = 240, L = 62, R = 10, T = 12, B = 34;
+  var vals = pts.map(function(p){ return p.poids; }).concat(avg);
+  var lo2 = Math.min.apply(null, vals), hi2 = Math.max.apply(null, vals);
+  if (hi2 - lo2 < 2) { var mid = (hi2 + lo2) / 2; lo2 = mid - 1; hi2 = mid + 1; }
+  var pad = (hi2 - lo2) * 0.08; lo2 -= pad; hi2 += pad;
+  var x0 = dayNum(pts[0].date), x1 = Math.max(dayNum(pts[pts.length - 1].date), x0 + 1);
+  var X = function(iso){ return L + (dayNum(iso) - x0) / (x1 - x0) * (W - L - R); };
+  var Y = function(v){ return T + (hi2 - v) / (hi2 - lo2) * (H - T - B); };
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Courbe du poids">';
+  for (var i = 0; i <= 3; i++) {
+    var v = lo2 + (hi2 - lo2) * i / 3, y = Y(v).toFixed(1);
+    svg += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#e1e8df" stroke-width="1"/>' +
+      '<text x="' + (L - 6) + '" y="' + (Number(y) + 7) + '" text-anchor="end" font-size="20" fill="#6b7a70">' + kg(v) + '</text>';
+  }
+  svg += '<text x="' + L + '" y="' + (H - 4) + '" font-size="20" fill="#6b7a70">' + shortDate(pts[0].date) + '</text>' +
+    '<text x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end" font-size="20" fill="#6b7a70">' + shortDate(pts[pts.length - 1].date) + '</text>';
+  svg += pts.map(function(p){ return '<circle cx="' + X(p.date).toFixed(1) + '" cy="' + Y(p.poids).toFixed(1) + '" r="4" fill="#a9b8ad"><title>' + kg(p.poids) + ' kg, ' + shortDate(p.date) + '</title></circle>'; }).join('');
+  svg += '<polyline fill="none" stroke="#2e7d45" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" points="' +
+    pts.map(function(p, k){ return X(p.date).toFixed(1) + ',' + Y(avg[k]).toFixed(1); }).join(' ') + '"/>';
+  svg += '</svg>';
+  el.innerHTML = svg + '<div class="macro-line" style="margin-top:2px;">● pesées · <span style="color:#2e7d45;font-weight:600;">—</span> moyenne sur 7 jours</div>';
+}
+document.querySelectorAll('#poidsRange button').forEach(function(b){
+  b.addEventListener('click', function(){
+    POIDS_RANGE = Number(b.getAttribute('data-range'));
+    try { localStorage.setItem('cn-poids-range', String(POIDS_RANGE)); } catch(e) {}
+    renderPoidsChart();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Restrictions alimentaires
+// ---------------------------------------------------------------------------
+var ALLERGENES = [
+  {key:'gluten', label:'Gluten'}, {key:'lait', label:'Lait / lactose'}, {key:'oeufs', label:'Œufs'},
+  {key:'arachides', label:'Arachides'}, {key:'fruits-coque', label:'Fruits à coque'}, {key:'poisson', label:'Poisson'},
+  {key:'crustaces', label:'Crustacés'}, {key:'soja', label:'Soja'}, {key:'sesame', label:'Sésame'}
+];
+function renderRestrictions() {
+  var r = STATE.restrictions || {regime:'omnivore', allergenes:[], exclus:[]};
+  document.getElementById('fRegime').value = r.regime;
+  document.getElementById('allergenesEditor').innerHTML = ALLERGENES.map(function(a){
+    return '<label><input type="checkbox" data-allergene="' + a.key + '"' + (r.allergenes.indexOf(a.key) >= 0 ? ' checked' : '') + '>' + a.label + '</label>';
+  }).join('');
+  document.getElementById('fExclus').value = (r.exclus || []).join(', ');
+  var c = STATE.compat;
+  document.getElementById('compatLine').textContent = c
+    ? 'Recettes compatibles : ' + SLOTS.map(function(s){ return s.label.toLowerCase() + ' ' + c[s.key].ok + '/' + c[s.key].total; }).join(' · ') +
+      (SLOTS.some(function(s){ return c[s.key].ok === 0; }) ? ' ⚠️ un repas n\'a plus aucune recette' : '')
+    : '';
+}
+document.getElementById('saveRestrictionsBtn').addEventListener('click', function(){
+  var r = {
+    regime: document.getElementById('fRegime').value,
+    allergenes: Array.prototype.map.call(document.querySelectorAll('[data-allergene]:checked'), function(cb){ return cb.getAttribute('data-allergene'); }),
+    exclus: document.getElementById('fExclus').value.split(',').map(function(s){ return s.trim(); }).filter(Boolean)
+  };
+  run('saveRestrictions', [r], {queueable:true, queueKey:'saveRestrictions'}).then(function(result){
+    if (result) { STATE = result; render(); }
+    showToast('Restrictions enregistrées.');
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
+// ---------------------------------------------------------------------------
+// Agenda Google
+// ---------------------------------------------------------------------------
+var JOUR_COURT = {lundi:'Lun.',mardi:'Mar.',mercredi:'Mer.',jeudi:'Jeu.',vendredi:'Ven.',samedi:'Sam.',dimanche:'Dim.'};
+function renderCalendar() {
+  var c = STATE.calendar || {auto:false};
+  document.getElementById('fCalAuto').checked = !!c.auto;
+  document.getElementById('calSyncBtn').style.display = c.auto ? '' : 'none';
+  var el = document.getElementById('calDetail'), html = '';
+  if (c.erreur) html += '⚠️ Agenda illisible : ' + esc(c.erreur) + '<br>';
+  if (c.auto && c.detail && STATE.week && c.weekStart === STATE.week.weekStart) {
+    html += JOURS.map(function(j){
+      var d = c.detail[j];
+      var h = Math.floor(d.libres / 60), m = d.libres % 60;
+      return JOUR_COURT[j] + ' ' + (h ? h + ' h' + (m ? ' ' + String(m).padStart(2, '0') : '') : m + ' min') + ' libres → ' + TEMPS_LABEL[STATE.week.schedule[j]];
+    }).join(' · ');
+    if (c.at) html += '<br>Lu le ' + new Date(c.at).toLocaleString('fr-FR', {weekday:'long', hour:'2-digit', minute:'2-digit'});
+  }
+  el.innerHTML = html;
+}
+function syncCalendar(auto) {
+  run('syncCalendar', [auto], {queueable:false}).then(function(result){
+    if (!result) return;
+    STATE = result; render();
+    var ch = (result.calendar && result.calendar.changes) || [];
+    showToast(auto === false ? 'Agenda désactivé.' : ch.length ? 'Agenda lu : ' + ch.length + ' jour(s) ajusté(s).' : 'Agenda lu : rien à changer.');
+  }).catch(function(err){
+    showToast('Erreur : ' + err.message);
+    render();
+  });
+}
+document.getElementById('fCalAuto').addEventListener('change', function(e){ syncCalendar(e.target.checked); });
+document.getElementById('calSyncBtn').addEventListener('click', function(){ syncCalendar(true); });
+
+// ---------------------------------------------------------------------------
+// Notifications (Web Push) : uniquement depuis l'app de l'écran d'accueil sur iPhone.
+// ---------------------------------------------------------------------------
+function pushSupported() { return 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator; }
+function standalone() { return matchMedia('(display-mode: standalone)').matches || !!navigator.standalone; }
+function lsGet(k) { try { return localStorage.getItem(k); } catch(e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch(e) {} }
+function pushOn() { return pushSupported() && Notification.permission === 'granted' && !!lsGet('cn-push-at') && STATE && STATE.pushCount > 0; }
+function b64uBytes(s) { var b = atob(s.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, function(c){ return c.charCodeAt(0); }); }
+
+function renderNotifs() {
+  var n = STATE.notifs || {demain:true, courses:true, pesee:true};
+  document.querySelectorAll('[data-notif]').forEach(function(cb){ cb.checked = n[cb.getAttribute('data-notif')] !== false; });
+  var btn = document.getElementById('pushBtn'), hint = document.getElementById('pushHint');
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  var t = '';
+  btn.style.display = '';
+  if (pushOn()) { t = 'Notifications activées sur cet appareil ✓'; btn.style.display = 'none'; }
+  else if (ios && !standalone()) { t = 'Sur iPhone, ouvrez Coach Nutrition depuis l\'icône de l\'écran d\'accueil pour pouvoir activer les notifications.'; btn.style.display = 'none'; }
+  else if (!pushSupported()) { t = 'Ce navigateur ne gère pas les notifications.'; btn.style.display = 'none'; }
+  else if (Notification.permission === 'denied') { t = 'Notifications refusées : Réglages › Notifications › Coach Nutrition pour les autoriser.'; btn.style.display = 'none'; }
+  else if (!STATE.vapid) { t = 'Le serveur n\'est pas encore prêt (fonction « installer » à lancer une fois dans Apps Script).'; btn.style.display = 'none'; }
+  hint.textContent = t;
+}
+async function subscribePush(quiet) {
+  var reg = await navigator.serviceWorker.ready;
+  var sub = await reg.pushManager.getSubscription();
+  if (sub && lsGet('cn-push-key') && lsGet('cn-push-key') !== STATE.vapid) { await sub.unsubscribe(); sub = null; } // clé du serveur changée
+  if (!sub) sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64uBytes(STATE.vapid)});
+  var id = lsGet('cn-push-id');
+  if (!id) { id = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); lsSet('cn-push-id', id); }
+  await caches.open('cn-push').then(function(c){ return c.put('sid', new Response(id)); }); // lu par le service worker
+  var result = await run('savePush', [id, sub.toJSON(), !!quiet], {queueable:false});
+  if (result) { STATE = result; }
+  lsSet('cn-push-key', STATE.vapid); lsSet('cn-push-at', String(Date.now()));
+}
+document.getElementById('pushBtn').addEventListener('click', async function(){
+  var btn = document.getElementById('pushBtn');
+  btn.disabled = true; btn.textContent = 'Activation…';
+  try {
+    var perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Refusé : Réglages › Notifications pour changer d\'avis.' : 'Pas activé : réessayez.');
+    await subscribePush(false);
+    showToast('Notifications activées : un essai arrive.');
+  } catch (e) {
+    showToast(/^(Refusé|Pas activé)/.test(e.message || '') ? e.message : 'Échec de l\'activation (réseau ?) : ' + e.message);
+  }
+  btn.disabled = false; btn.textContent = '🔔 Activer les notifications sur cet appareil';
+  render();
+});
+document.querySelectorAll('[data-notif]').forEach(function(cb){
+  cb.addEventListener('change', function(){
+    var prefs = {};
+    document.querySelectorAll('[data-notif]').forEach(function(x){ prefs[x.getAttribute('data-notif')] = x.checked; });
+    STATE.notifs = prefs;
+    run('setNotifs', [prefs], {queueable:true, queueKey:'setNotifs'}).then(function(result){
+      if (result) { STATE = result; render(); }
+    }).catch(function(err){ showToast('Erreur : ' + err.message); });
+  });
+});
+// Une fois par semaine, discrètement : le téléphone a pu renouveler son abonnement.
+setTimeout(function(){
+  try {
+    if (STATE && STATE.vapid && pushSupported() && Notification.permission === 'granted' && lsGet('cn-push-at') &&
+        Date.now() - Number(lsGet('cn-push-at')) > 7 * 864e5) subscribePush(true).catch(function(){});
+  } catch (e) {}
+}, 5000);
 
 // ---------------------------------------------------------------------------
 // Calculateur de besoins (Mifflin-St Jeor) selon l'objectif
@@ -514,6 +855,161 @@ document.getElementById('calcNeedsBtn').addEventListener('click', function(){
 // ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Sport : séances habituelles, confirmation du jour
+// ---------------------------------------------------------------------------
+var SPORT_LABEL = {musculation:'Musculation', course:'Course', velo:'Vélo', autre:'Sport'};
+var SPORT_ICON = {musculation:'🏋️', course:'🏃', velo:'🚴', autre:'💪'};
+var SPORT_SLOTS = ['dejeuner', 'diner', 'collation'];
+function facteurTxt(f) { return String(f).replace('.', ','); }
+function localIso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function todayJour() {
+  var d = new Date(), idx = (d.getDay() + 6) % 7, monday = new Date(d);
+  monday.setDate(d.getDate() - idx);
+  return {jour: JOURS[idx], weekStart: localIso(monday)};
+}
+var SPORT_FORM = false;
+function renderSportToday() {
+  var el = document.getElementById('sportToday');
+  var t = todayJour();
+  if (!STATE.week || STATE.week.weekStart !== t.weekStart) { el.innerHTML = ''; return; }
+  var sp = (STATE.week.sport || {})[t.jour], f = (STATE.sportFacteurs || {})[t.jour];
+  var html = '<div class="card sport-today">';
+  if (sp && sp.statut === 'prevu') {
+    html += '<h3>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min prévue aujourd\'hui</h3>' +
+      '<div class="macro-line">Vous la faites ?' + (f ? ' Portions ×' + facteurTxt(f.facteur) + ' au déjeuner, au dîner et à la collation.' : '') + '</div>' +
+      '<div class="btn-row"><button class="primary" type="button" data-sport="confirme">✓ Oui</button>' +
+      '<button class="secondary" type="button" data-sport="annule">✗ Pas aujourd\'hui</button></div>';
+  } else if (sp && sp.statut === 'confirme') {
+    html += '<h3>✓ ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min aujourd\'hui</h3>' +
+      '<div class="macro-line">' + (f ? 'Portions ×' + facteurTxt(f.facteur) + ' (+' + f.extra + ' kcal) au déjeuner, au dîner et à la collation.' : '') +
+      (sp.source === 'seance' ? ' Séance reçue d\'Apple Santé.' : '') + '</div>' +
+      '<div class="btn-row"><button class="secondary" type="button" data-sport="annule">Annuler la séance</button></div>';
+  } else if (sp && sp.statut === 'annule') {
+    html += '<h3>Pas de sport aujourd\'hui</h3><div class="macro-line">' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min annulée : portions normales.</div>' +
+      '<div class="btn-row"><button class="secondary" type="button" data-sport="confirme">Finalement je la fais</button></div>';
+  } else if (SPORT_FORM) {
+    html += '<h3>Séance aujourd\'hui</h3><div class="habit-row"><select id="sportAddType">' +
+      Object.keys(SPORT_LABEL).map(function(k){ return '<option value="' + k + '">' + SPORT_LABEL[k] + '</option>'; }).join('') +
+      '</select><input type="number" id="sportAddDuree" min="10" max="300" step="5" value="60"> min</div>' +
+      '<div class="btn-row"><button class="primary" type="button" data-sport="ajoute">Ajouter</button>' +
+      '<button class="secondary" type="button" data-sport="fermer">Fermer</button></div>';
+  } else {
+    el.innerHTML = '<button class="secondary" type="button" data-sport="ouvrir" style="width:100%;margin-bottom:12px;">＋ Séance de sport imprévue aujourd\'hui</button>';
+    wireSportToday(el, t.jour);
+    return;
+  }
+  el.innerHTML = html + '</div>';
+  wireSportToday(el, t.jour);
+}
+function wireSportToday(el, jour) {
+  el.querySelectorAll('[data-sport]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var action = b.getAttribute('data-sport');
+      if (action === 'ouvrir' || action === 'fermer') { SPORT_FORM = action === 'ouvrir'; renderSportToday(); return; }
+      var args = [jour, action];
+      if (action === 'ajoute') args.push(document.getElementById('sportAddType').value, Number(document.getElementById('sportAddDuree').value));
+      // optimiste : la réponse s'affiche tout de suite, même hors ligne
+      var sp = STATE.week.sport = STATE.week.sport || {};
+      if (action === 'ajoute') sp[jour] = {type: args[2], dureeMin: args[3], statut: 'confirme', source: 'ajout'};
+      else if (sp[jour]) sp[jour].statut = action;
+      if (action === 'annule' && STATE.sportFacteurs) delete STATE.sportFacteurs[jour];
+      SPORT_FORM = false;
+      render();
+      run('setSport', args, {queueable:true, queueKey:'setSport:' + jour}).then(function(result){
+        if (result) { STATE = result; render(); }
+      }).catch(function(err){ showToast('Erreur : ' + err.message); });
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Repas partagés : grille habituelle + profil de la 2e personne
+// ---------------------------------------------------------------------------
+function nom2() { var p = STATE.partage && STATE.partage.profil2; return (p && p.prenom) || 'l\'autre'; }
+// Répartition du plat cuisiné entre les convives (votre part inclut le bonus sport).
+function partageTxt(n, fx, pp) {
+  if (!n || n < 2) return '';
+  var r2 = (STATE.ratio2 || 1) * (pp || 1), invites = n - 2, total = fx + r2 + invites;
+  var pct = function(x){ return Math.round(x / total * 100) + ' %'; };
+  return '<div class="meal-share">À partager : vous ' + pct(fx) + ' · ' + esc(nom2()) + ' ' + pct(r2) +
+    (invites > 0 ? ' · ' + (invites > 1 ? invites + ' invités ' + pct(invites) : 'invité ' + pct(1)) : '') + '</div>';
+}
+function renderPartage() {
+  var pa = STATE.partage || {habitudes:{}, profil2:null}, p = pa.profil2 || {};
+  document.getElementById('p2Prenom').value = p.prenom || '';
+  document.getElementById('p2Objectif').value = p.objectif || 'maintien';
+  document.getElementById('p2Sexe').value = p.sexe || 'femme';
+  document.getElementById('p2Age').value = p.age || '';
+  document.getElementById('p2Poids').value = p.poids || '';
+  document.getElementById('p2Taille').value = p.taille || '';
+  document.getElementById('p2Activite').value = p.activite || 'modere';
+  document.getElementById('p2Line').textContent = STATE.calories2
+    ? 'Besoins de ' + nom2() + ' ≈ ' + STATE.calories2.toLocaleString('fr-FR') + ' kcal/jour, soit une portion ×' + facteurTxt(STATE.ratio2) + ' de la vôtre (' + STATE.profile.calories.toLocaleString('fr-FR') + ' kcal).'
+    : 'Renseignez âge, poids et taille pour ajuster sa portion (sinon : même portion que vous).';
+  var html = '<tr><th></th>' + SLOTS.map(function(s){ return '<th>' + s.label + '</th>'; }).join('') + '</tr>';
+  JOURS.forEach(function(j){
+    html += '<tr><td>' + JOUR_LABEL[j] + '</td>' + SLOTS.map(function(s){
+      var on = pa.habitudes && pa.habitudes[j] && pa.habitudes[j][s.key];
+      return '<td><input type="checkbox" data-share-jour="' + j + '" data-share-slot="' + s.key + '"' + (on ? ' checked' : '') +
+        ' aria-label="' + JOUR_LABEL[j] + ' ' + s.label + ' à deux"></td>';
+    }).join('') + '</tr>';
+  });
+  document.getElementById('shareGrid').innerHTML = html;
+}
+document.getElementById('savePartageBtn').addEventListener('click', function(){
+  var hab = {};
+  document.querySelectorAll('[data-share-jour]').forEach(function(cb){
+    var j = cb.getAttribute('data-share-jour');
+    hab[j] = hab[j] || {};
+    hab[j][cb.getAttribute('data-share-slot')] = cb.checked;
+  });
+  var p = {
+    habitudes: hab,
+    profil2: {
+      prenom: document.getElementById('p2Prenom').value.trim(),
+      objectif: document.getElementById('p2Objectif').value,
+      sexe: document.getElementById('p2Sexe').value,
+      age: Number(document.getElementById('p2Age').value) || null,
+      poids: Number(document.getElementById('p2Poids').value) || null,
+      taille: Number(document.getElementById('p2Taille').value) || null,
+      activite: document.getElementById('p2Activite').value
+    }
+  };
+  run('savePartage', [p], {queueable:true, queueKey:'savePartage'}).then(function(result){
+    if (result) { STATE = result; render(); }
+    showToast('Repas partagés enregistrés.');
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
+function renderHabits() {
+  var h = STATE.sportHabits || {};
+  document.getElementById('habitsEditor').innerHTML = JOURS.map(function(j){
+    var e = h[j];
+    return '<div class="habit-row"><span>' + JOUR_LABEL[j] + '</span>' +
+      '<select data-habit-type="' + j + '"><option value="">Repos</option>' +
+      Object.keys(SPORT_LABEL).map(function(k){ return '<option value="' + k + '"' + (e && e.type === k ? ' selected' : '') + '>' + SPORT_LABEL[k] + '</option>'; }).join('') +
+      '</select><input type="number" data-habit-duree="' + j + '" min="10" max="300" step="5" value="' + (e ? e.dureeMin : 60) + '"' + (e ? '' : ' disabled') + ' title="Durée (min)"></div>';
+  }).join('');
+  document.querySelectorAll('[data-habit-type]').forEach(function(sel){
+    sel.addEventListener('change', function(){
+      document.querySelector('[data-habit-duree="' + sel.getAttribute('data-habit-type') + '"]').disabled = !sel.value;
+    });
+  });
+}
+document.getElementById('saveHabitsBtn').addEventListener('click', function(){
+  var h = {};
+  JOURS.forEach(function(j){
+    var type = document.querySelector('[data-habit-type="' + j + '"]').value;
+    h[j] = type ? {type: type, dureeMin: Number(document.querySelector('[data-habit-duree="' + j + '"]').value) || 60} : null;
+  });
+  STATE.sportHabits = h;
+  run('saveSportHabits', [h], {queueable:true, queueKey:'saveSportHabits'}).then(function(result){
+    if (result) { STATE = result; render(); }
+    showToast('Séances habituelles enregistrées.');
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
 document.getElementById('regenWeekBtn').addEventListener('click', function(){
   if (!confirm('Régénérer tout le planning de la semaine ? Les repas déjà choisis seront remplacés.')) return;
   run('regeneratePlan', [], {queueable:false}).then(function(result){

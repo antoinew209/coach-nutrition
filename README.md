@@ -32,6 +32,25 @@ Au premier appel, le script crée automatiquement un dossier Drive `CoachNutriti
 contenant `db.json` (profil, emploi du temps, planning et liste de courses de la
 semaine en cours).
 
+### Mise à jour du script (agenda + notifications, 30/11/2026)
+
+Cette version demande de nouvelles autorisations Google (lecture de l'agenda,
+envoi vers le service de notifications d'Apple, déclencheurs horaires). Ordre à
+respecter, sinon l'app web s'arrête :
+
+1. Coller le nouveau `Code.gs` dans l'éditeur Apps Script et enregistrer.
+2. Choisir la fonction **`installer`** dans la liste en haut, **Exécuter**, puis
+   accepter les autorisations. Elle crée la clé de notification et deux
+   déclencheurs (vers 8 h et vers 19 h, heure de Luxembourg).
+3. *Déployer → Gérer les déploiements → crayon → Version : Nouvelle version →
+   Déployer* : l'URL `/exec` reste la même, rien à changer dans `index.html`.
+4. Pousser `index.html` et `sw.js` sur GitHub. Sur l'iPhone, ouvrir l'app deux
+   fois (la première ouverture télécharge la nouvelle version, la seconde
+   l'affiche).
+5. Notifications : onglet Profil → « Activer les notifications », **depuis l'icône
+   de l'écran d'accueil** (Safari seul ne peut pas les recevoir). Une notification
+   d'essai arrive aussitôt.
+
 ## Fonctionnement
 
 - **Objectif (perte de gras / maintien / prise de muscle)** : dans l'onglet
@@ -40,8 +59,9 @@ semaine en cours).
   l'objectif choisi — déficit de 20% et macros plus riches en protéines en
   perte de gras, pour préserver la masse musculaire. Vous pouvez toujours
   ajuster calories/macros à la main avant d'enregistrer.
-- En perte de gras, le choix des recettes favorise, parmi celles qui collent
-  au budget calorique du repas, les plus riches en protéines.
+- En perte de gras, le choix favorise un peu les plats les plus riches en
+  protéines (au tirage pour vos plats, au départage pour le petit-déjeuner et
+  la collation).
 - Le planning se régénère seul chaque nouvelle semaine (lundi), à partir de
   l'emploi du temps et de l'objectif calorique courants.
 - Chaque repas peut être changé individuellement (🔄) sans tout régénérer.
@@ -51,21 +71,76 @@ semaine en cours).
   chaque régénération de repas ; les cases cochées (« déjà en stock ») sont
   conservées item par item d'une régénération à l'autre, mais repartent à zéro
   chaque nouvelle semaine.
+- **Restrictions alimentaires** (onglet Profil) : régime végétarien / vegan,
+  allergies (gluten, lait, œufs, arachides, fruits à coque, poisson, crustacés,
+  soja, sésame) et ingrédients à éviter en texte libre. Les allergènes sont
+  déduits des ingrédients (`INGREDIENT_TAGS` dans `Code.gs` : à compléter pour
+  toute nouvelle recette). Enregistrer ne remplace que les repas devenus
+  interdits ; si plus aucune recette ne convient à un repas, il reste vide.
+- **Agenda Google** : case « Adapter chaque semaine le temps de cuisine à mon
+  agenda ». Le temps libre le soir (17h30–21h30 en semaine, 10h–21h30 le
+  week-end, sur les agendas affichés dans Google Agenda) donne Rapide (< 1 h),
+  Normal (1 h à 2 h 30) ou Batch (au-delà). Les événements « toute la journée »
+  et les invitations refusées ne comptent pas. Appliqué chaque lundi, au bouton
+  « Relire mon agenda », et chaque soir pour les jours suivants ; seuls les jours
+  dont le temps change reçoivent de nouveaux repas.
+- **Repas partagés** (onglet Profil) : grille jour × repas des repas pris à
+  deux, et profil de l'autre personne (même calcul de besoins que le vôtre).
+  Chaque semaine part de la grille (le sélecteur 👥 garde les exceptions ; un
+  invité au-delà de 2 compte une portion entière). Sa portion = ses calories /
+  les vôtres (ex. ×0,85), dans la liste de courses et sur chaque repas partagé
+  (« À partager : vous 60 % · Camille 40 % », votre part incluant le bonus
+  sport). Même régime : vos restrictions valent pour les repas partagés.
+- **Sport habituel** (onglet Profil) : type et durée par jour (musculation,
+  course, vélo, autre). Les jours de sport, les portions du déjeuner, du dîner et
+  de la collation grossissent, liste de courses comprise. Le supplément vaut la
+  dépense estimée de la séance (MET × poids × durée), à moitié en perte de gras
+  (les estimations surestiment, et c'est le déficit qui fait maigrir), en entier
+  sinon ; plafond ×1,6. Les recettes ne changent pas.
+  Le matin d'une séance prévue, une carte en haut du Planning (et une
+  notification vers 8 h) demande de la confirmer ou de l'annuler ; sans réponse
+  elle reste prévue. Une séance reçue d'Apple Santé (Garmin, Basic-Fit) confirme
+  le jour, même annulé le matin ou imprévu. Chaque lundi repart des habitudes.
+- **Notifications** : vers 19 h les repas du lendemain (jamais le dimanche : le
+  planning suivant naît le lundi) ; le lundi vers 8 h le planning et le nombre
+  d'articles à acheter ; le matin, un rappel s'il n'y a pas eu de pesée depuis
+  3 jours. Chacune se coupe dans l'onglet Profil.
+- **Courbe du poids** : pesées et moyenne sur 7 jours (1 mois / 3 mois / tout),
+  avec la tendance des 4 dernières semaines en kg/semaine et, en perte de gras,
+  sa comparaison au rythme conseillé (0,5 à 1 % du poids par semaine).
+- Une pesée recalcule calories et macros, mais **ne régénère plus le planning de
+  la semaine en cours** : avec une pesée automatique chaque matin, il changeait
+  tous les jours (liste de courses comprise). Les nouvelles calories s'appliquent
+  le lundi suivant, ou tout de suite via « Régénérer toute la semaine ».
 
 ## Suivi automatique (iPhone)
 
-Basic-Fit et 1byone Health n'ont pas d'API publique, mais les deux peuvent écrire
-dans **Apple Santé** sur iPhone. L'app expose une fonction `checkin` (poids +
-séance) qu'un raccourci iOS peut appeler automatiquement :
+1byone Health, Garmin Connect et Basic-Fit n'ont pas d'API ouverte : l'app ne
+les lit **pas directement**. Le chemin est **Apple Santé** : chaque app y écrit
+ses données, puis un raccourci iOS les envoie à la fonction `checkin` du script.
 
-1. App **Raccourcis** → nouveau raccourci.
-2. Action *Rechercher des échantillons de santé* → type **Poids**, trier par date
-   décroissante, limiter à **1**.
-3. Action *Obtenir les détails des échantillons de santé* → *Quantité*, puis
-   *Convertir l'unité* en **kilogrammes** si besoin.
-4. (Optionnel) Action *Rechercher des entraînements* → type **Tous**, filtre
-   date = aujourd'hui, limiter à 1 → récupérer *Type d'entraînement* et *Durée*.
-5. Action *Obtenir le contenu de l'URL* :
+**Prérequis (à vérifier une fois)** : dans Santé › Partage › Apps, autoriser
+1byone Health à écrire le **Poids**, et Garmin Connect / Basic-Fit à écrire les
+**Entraînements**. Garmin Connect sait envoyer ses activités vers Santé (réglage
+dans l'app Garmin). Pour l'app Basic-Fit, ce n'est pas vérifié : si aucune
+séance n'apparaît dans Santé › Parcourir › Activité › Entraînements, elle n'y
+écrit pas.
+
+**Le raccourci** (app Raccourcis → nouveau raccourci) :
+
+1. *Rechercher des échantillons de santé* → type **Poids**, trier par date de
+   début, du plus récent au plus ancien, limiter à **1**.
+2. *Obtenir les détails des échantillons de santé* → *Valeur*, puis *Convertir
+   l'unité* en **kilogrammes** si besoin.
+3. *Rechercher des échantillons de santé* → type **Entraînements**, date de
+   début **au cours des 2 derniers jours**, sans limite.
+4. *Répéter avec chaque élément* (sur les entraînements) ; dans la boucle, une
+   action *Dictionnaire* avec :
+   `source` = *Source*, `type` = *Type d'entraînement*,
+   `debut` = *Date de début* formatée en **ISO 8601**,
+   `dureeMin` = *Durée* (en minutes), `distanceKm` = *Distance* (en km, si
+   présente). Fin de la boucle : la liste des dictionnaires = `Résultats`.
+5. *Obtenir le contenu de l'URL* :
    - URL : l'URL `/exec` du déploiement (celle déjà dans `index.html`)
    - Méthode : **POST**
    - Corps de requête → **JSON** :
@@ -74,28 +149,35 @@ séance) qu'un raccourci iOS peut appeler automatiquement :
        "key": "VOTRE_CLE_API",
        "fn": "checkin",
        "args": [{
-         "poids": [Quantité convertie],
+         "poids": [Valeur convertie],
          "date": [Date actuelle au format AAAA-MM-JJ],
-         "seance": { "source": "Basic-Fit", "type": [Type d'entraînement], "dureeMin": [Durée] }
+         "seances": [Résultats de la boucle]
        }]
      }
      ```
-6. Activer une automatisation personnelle : *Automatisation → Nouvelle →
-   Heure du jour* (ex: tous les matins) ou déclenchée à l'ouverture de l'app
-   Santé/Basic-Fit/1byone Health, qui lance ce raccourci.
+6. *Automatisation → Nouvelle → Heure du jour* (ex. tous les matins) qui lance ce
+   raccourci.
 
-Le poids met à jour le profil et, si âge/taille/activité sont déjà renseignés
-dans l'onglet Profil (via le calculateur), recalcule automatiquement calories
-et macros. La séance est purement informative (historique affiché dans
-l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app, sans
-raccourci.
+Toutes les séances des 2 derniers jours sont envoyées (une course Garmin et une
+séance Basic-Fit le même jour restent distinctes, avec leur source). Une séance
+déjà reçue est remplacée, jamais dupliquée : le raccourci peut tourner plusieurs
+fois par jour. L'ancien format `"seance": {…}` (une seule séance) reste accepté.
+Le poids met à jour le profil et, si âge, taille et activité sont renseignés,
+recalcule calories et macros. Les séances sont informatives (historique dans
+l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
 
 ## Limites connues (v1)
 
-- Pas de restrictions alimentaires/allergies ni de suivi de quantités en stock
-  (volontairement simple : liste de courses recalculée chaque semaine).
-- Pas de suivi de poids dans le temps (pas de graphique de progression).
-- Pas de synchro Google Calendar : l'emploi du temps est saisi manuellement par
-  jour de la semaine (rapide/normal/batch).
-- Pas de notifications push (à envisager plus tard sur le même modèle que
-  `mengschoul`, qui utilise déjà VAPID push).
+- Pas de suivi de quantités en stock (volontairement simple : liste de courses
+  recalculée chaque semaine).
+- Plats favoris (`FAVORIS` dans `Code.gs`, valeurs **estimées**, relues dans
+  [docs/recettes_favorites.md](docs/recettes_favorites.md)) : au déjeuner et au
+  dîner, seuls eux sont choisis (les 16 recettes génériques de déjeuner/dîner ne
+  servent qu'en secours si aucun favori ne respecte les restrictions), pour la
+  **variété** : tirage au sort, aucun plat deux fois dans la semaine, ceux de la
+  semaine précédente 4 fois moins probables, « Régénérer » évite ceux qu'on
+  remplace. La **portion** de chaque plat est ajustée au budget calorique du
+  repas (×0,5 à ×1,5, liste de courses comprise) ; les plats trop légers pour
+  un repas (soupe, salade Rio Mare) ne sortent qu'à défaut. Petit-déjeuner et
+  collation : recette la plus proche du budget, portion normale.
+- Les séances de sport n'ajustent pas les calories (historique seulement).
