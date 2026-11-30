@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Coach Nutrition</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<meta name="theme-color" content="#2e7d45">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{
+    --bg:#f4f7f2; --card:#ffffff; --text:#1e2b22; --muted:#6b7a70;
+    --accent:#2e7d45; --accent-light:#e6f2e9; --border:#e1e8df;
+    --rapide:#2e7d45; --normal:#b8860b; --long:#9b4dca; --danger:#c0392b;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:70px;}
+  header{position:sticky;top:0;background:var(--accent);color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-top,0px));z-index:5;}
+  header h1{font-size:1.1rem;margin:0;font-weight:600;}
+  header .sub{font-size:0.78rem;opacity:0.85;margin-top:2px;}
+  main{padding:12px 12px 24px;max-width:640px;margin:0 auto;}
+  .tab{display:none;}
+  .tab.active{display:block;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;}
+  .day-card h3{margin:0 0 8px;font-size:1rem;display:flex;align-items:center;justify-content:space-between;}
+  .badge{font-size:0.68rem;padding:2px 8px;border-radius:999px;color:#fff;text-transform:uppercase;letter-spacing:.02em;}
+  .badge.rapide{background:var(--rapide);}
+  .badge.normal{background:var(--normal);}
+  .badge.long{background:var(--long);}
+  .meal-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--border);gap:8px;}
+  .meal-row:first-of-type{border-top:none;}
+  .meal-label{font-size:0.72rem;color:var(--muted);width:72px;flex:none;}
+  .meal-info{flex:1;min-width:0;}
+  .meal-name{font-size:0.9rem;font-weight:500;}
+  .meal-kcal{font-size:0.75rem;color:var(--muted);}
+  .icon-btn{border:none;background:var(--accent-light);color:var(--accent);width:32px;height:32px;border-radius:8px;font-size:1rem;cursor:pointer;flex:none;}
+  .icon-btn:active{transform:scale(0.95);}
+  button.primary{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:11px 16px;font-size:0.92rem;font-weight:600;cursor:pointer;width:100%;}
+  button.secondary{background:var(--accent-light);color:var(--accent);border:none;border-radius:10px;padding:10px 14px;font-size:0.85rem;font-weight:600;cursor:pointer;}
+  .cat-group{margin-bottom:10px;}
+  .cat-title{font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin:14px 0 4px;}
+  .item-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);}
+  .item-row:first-child{border-top:none;}
+  .item-row input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);}
+  .item-row.checked .item-text{color:var(--muted);text-decoration:line-through;}
+  .item-text{font-size:0.9rem;flex:1;}
+  label{font-size:0.82rem;color:var(--muted);display:block;margin:10px 0 4px;}
+  input[type=number], select{width:100%;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:0.95rem;background:#fff;color:var(--text);}
+  .schedule-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;}
+  .schedule-row span{font-size:0.88rem;width:90px;flex:none;}
+  .macro-line{font-size:0.8rem;color:var(--muted);margin-top:6px;}
+  nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--border);display:flex;padding-bottom:env(safe-area-inset-bottom,0px);z-index:5;}
+  nav.tabs button{flex:1;background:none;border:none;padding:10px 4px;font-size:0.78rem;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;}
+  nav.tabs button.active{color:var(--accent);font-weight:600;}
+  .empty{color:var(--muted);font-size:0.85rem;text-align:center;padding:20px 0;}
+  #overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;z-index:20;}
+  #overlay .box{max-width:340px;width:100%;}
+  #overlay input{margin-bottom:10px;}
+  #toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--text);color:#fff;padding:9px 16px;border-radius:999px;font-size:0.82rem;opacity:0;transition:opacity .25s;pointer-events:none;z-index:30;max-width:88%;text-align:center;}
+  #toast.show{opacity:1;}
+  .pending-banner{background:#fff6e0;border:1px solid #f0d78a;color:#8a6500;border-radius:10px;padding:9px 12px;font-size:0.8rem;margin-bottom:12px;display:none;align-items:center;justify-content:space-between;gap:8px;}
+  .pending-banner.show{display:flex;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🥗 Coach Nutrition</h1>
+  <div class="sub" id="weekLabel">—</div>
+</header>
+
+<main>
+  <div class="pending-banner" id="pendingBanner">
+    <span id="pendingText">Modifications en attente d'envoi…</span>
+    <button class="secondary" id="flushBtn" type="button">Envoyer</button>
+  </div>
+
+  <section class="tab active" id="tab-planning">
+    <button class="secondary" id="regenWeekBtn" type="button" style="margin-bottom:12px;">🔄 Régénérer toute la semaine</button>
+    <div id="planningList"></div>
+  </section>
+
+  <section class="tab" id="tab-courses">
+    <div class="card">
+      <div id="coursesSummary" class="macro-line" style="margin-bottom:6px;"></div>
+      <div id="coursesList"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="tab-profil">
+    <div class="card">
+      <h3 style="margin-top:0;">Objectif nutritionnel</h3>
+      <label for="fCalories">Calories cibles / jour (kcal)</label>
+      <input type="number" id="fCalories" min="1000" max="5000" step="10">
+      <label for="fProtein">Protéines (%)</label>
+      <input type="number" id="fProtein" min="5" max="60" step="1">
+      <label for="fCarb">Glucides (%)</label>
+      <input type="number" id="fCarb" min="5" max="70" step="1">
+      <label for="fFat">Lipides (%)</label>
+      <input type="number" id="fFat" min="5" max="60" step="1">
+      <div class="macro-line" id="macroPreview"></div>
+      <button class="primary" id="saveProfileBtn" type="button" style="margin-top:14px;">Enregistrer le profil</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0;">Emploi du temps (temps de cuisine par jour)</h3>
+      <div id="scheduleEditor"></div>
+      <button class="primary" id="saveScheduleBtn" type="button" style="margin-top:12px;">Enregistrer l'emploi du temps</button>
+    </div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-tab="planning" class="active">📅<span>Planning</span></button>
+  <button data-tab="courses">🛒<span>Courses</span></button>
+  <button data-tab="profil">⚙️<span>Profil</span></button>
+</nav>
+
+<div id="toast"></div>
+
+<div id="overlay" style="display:none;">
+  <div class="box card">
+    <h3 style="margin-top:0;">Clé d'accès</h3>
+    <p class="macro-line">Ouvrez le lien avec <code>#k=...</code>, ou collez la clé ci-dessous.</p>
+    <input type="text" id="keyInput" placeholder="clé d'accès">
+    <button class="primary" id="keySubmit" type="button">Valider</button>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+var EXEC = 'EXEC_URL_HERE'; // URL /exec du deploiement Apps Script
+
+var JOURS = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
+var JOUR_LABEL = {lundi:'Lundi',mardi:'Mardi',mercredi:'Mercredi',jeudi:'Jeudi',vendredi:'Vendredi',samedi:'Samedi',dimanche:'Dimanche'};
+var SLOTS = [
+  {key:'petit-dej', label:'Petit-déj'},
+  {key:'dejeuner', label:'Déjeuner'},
+  {key:'diner', label:'Dîner'},
+  {key:'collation', label:'Collation'}
+];
+var TEMPS_LABEL = {rapide:'Rapide', normal:'Normal', long:'Batch'};
+
+// ---------------------------------------------------------------------------
+// Clé d'accès (depuis #k=..., sinon localStorage, sinon overlay)
+// ---------------------------------------------------------------------------
+(function captureKey(){
+  var m = location.hash.match(/k=([^&]+)/);
+  if (m) {
+    localStorage.setItem('cn-key', decodeURIComponent(m[1]));
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+})();
+var KEY = localStorage.getItem('cn-key');
+
+// ---------------------------------------------------------------------------
+// Appel API avec file d'attente hors-ligne
+// ---------------------------------------------------------------------------
+function loadQueue(){ try { return JSON.parse(localStorage.getItem('cn-queue') || '[]'); } catch(e){ return []; } }
+function saveQueue(q){ localStorage.setItem('cn-queue', JSON.stringify(q)); }
+function loadCache(){ try { return JSON.parse(localStorage.getItem('cn-data') || 'null'); } catch(e){ return null; } }
+function saveCache(d){ localStorage.setItem('cn-data', JSON.stringify(d)); }
+
+function callRemote(fn, args) {
+  return fetch(EXEC, {
+    method: 'POST',
+    headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    body: JSON.stringify({key: KEY, fn: fn, args: args})
+  }).then(function(res){ return res.json(); });
+}
+
+function timeout(promise, ms) {
+  return new Promise(function(resolve, reject){
+    var t = setTimeout(function(){ reject(new Error('timeout')); }, ms);
+    promise.then(function(v){ clearTimeout(t); resolve(v); }, function(e){ clearTimeout(t); reject(e); });
+  });
+}
+
+// run(): tente l'appel reseau. En cas d'echec reseau -> mise en file (sauf 'data').
+// En cas d'erreur serveur ({error}) -> rejet definitif (pas de mise en file).
+function run(fn, args, opts) {
+  opts = opts || {};
+  return timeout(callRemote(fn, args), 15000).then(function(res){
+    if (res && res.error) throw new Error(res.error);
+    if (res && res.result) saveCache(res.result);
+    return res.result;
+  }).catch(function(err){
+    if (err && err.message === 'timeout' || err instanceof TypeError) {
+      if (opts.queueable) {
+        enqueue(fn, args, opts.queueKey);
+        showToast('Hors-ligne : enregistré, sera envoyé plus tard.');
+        return null;
+      }
+    }
+    throw err;
+  });
+}
+
+function enqueue(fn, args, queueKey) {
+  var q = loadQueue();
+  if (queueKey) q = q.filter(function(it){ return it.queueKey !== queueKey; });
+  q.push({fn: fn, args: args, queueKey: queueKey || null, ts: Date.now()});
+  saveQueue(q);
+  updatePendingBanner();
+}
+
+function flushQueue() {
+  var q = loadQueue();
+  if (q.length === 0) return Promise.resolve();
+  var item = q[0];
+  return timeout(callRemote(item.fn, item.args), 15000).then(function(res){
+    if (res && res.error) {
+      // refus definitif du serveur : on abandonne cet item
+      q.shift(); saveQueue(q); updatePendingBanner();
+      return flushQueue();
+    }
+    if (res && res.result) saveCache(res.result);
+    q.shift(); saveQueue(q); updatePendingBanner();
+    return flushQueue();
+  }).catch(function(){
+    // toujours hors-ligne : on retentera plus tard
+  });
+}
+
+function updatePendingBanner() {
+  var q = loadQueue();
+  var banner = document.getElementById('pendingBanner');
+  if (q.length > 0) {
+    document.getElementById('pendingText').textContent = q.length + ' modification(s) en attente d\'envoi…';
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+}
+
+['online','focus','visibilitychange'].forEach(function(ev){
+  window.addEventListener(ev, function(){ flushQueue().then(render); });
+});
+setInterval(function(){ flushQueue(); }, 30000);
+
+// ---------------------------------------------------------------------------
+// Toast
+// ---------------------------------------------------------------------------
+var toastTimer;
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2600);
+}
+
+// ---------------------------------------------------------------------------
+// Etat local + rendu
+// ---------------------------------------------------------------------------
+var STATE = loadCache();
+
+function fetchData() {
+  return run('data', [], {queueable:false}).then(function(result){
+    if (result) { STATE = result; render(); }
+  }).catch(function(err){
+    showToast('Connexion impossible : ' + err.message);
+  });
+}
+
+function render() {
+  if (!STATE) return;
+  document.getElementById('weekLabel').textContent = STATE.week ? 'Semaine du ' + formatDate(STATE.week.weekStart) : '';
+  renderPlanning();
+  renderCourses();
+  renderProfil();
+  updatePendingBanner();
+}
+
+function formatDate(iso) {
+  var d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('fr-FR', {day:'numeric', month:'long'});
+}
+
+function renderPlanning() {
+  var el = document.getElementById('planningList');
+  if (!STATE.week) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
+  var html = '';
+  JOURS.forEach(function(jour){
+    var temps = STATE.week.schedule[jour];
+    html += '<div class="card day-card"><h3>' + JOUR_LABEL[jour] +
+      ' <span class="badge ' + temps + '">' + TEMPS_LABEL[temps] + '</span></h3>';
+    SLOTS.forEach(function(slot){
+      var meal = STATE.week.plan[jour][slot.key];
+      html += '<div class="meal-row">' +
+        '<div class="meal-label">' + slot.label + '</div>' +
+        '<div class="meal-info"><div class="meal-name">' + (meal ? meal.nom : '—') + '</div>' +
+        (meal ? '<div class="meal-kcal">' + meal.kcal + ' kcal · ' + meal.minutes + ' min</div>' : '') +
+        '</div>' +
+        '<button class="icon-btn" data-regen-jour="' + jour + '" data-regen-slot="' + slot.key + '" title="Changer">🔄</button>' +
+        '</div>';
+    });
+    html += '</div>';
+  });
+  el.innerHTML = html;
+  el.querySelectorAll('[data-regen-jour]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var jour = btn.getAttribute('data-regen-jour');
+      var slot = btn.getAttribute('data-regen-slot');
+      run('regenerateMeal', [jour, slot], {queueable:false}).then(function(result){
+        if (result) { STATE = result; render(); }
+      }).catch(function(err){ showToast('Erreur : ' + err.message); });
+    });
+  });
+}
+
+function renderCourses() {
+  var el = document.getElementById('coursesList');
+  var summary = document.getElementById('coursesSummary');
+  if (!STATE.week || !STATE.week.shoppingList) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
+  var list = STATE.week.shoppingList;
+  var remaining = list.items.filter(function(it){ return !list.checked[it.key]; }).length;
+  summary.textContent = remaining + ' article(s) à acheter sur ' + list.items.length;
+  var byCat = {};
+  list.items.forEach(function(it){
+    byCat[it.categorie] = byCat[it.categorie] || [];
+    byCat[it.categorie].push(it);
+  });
+  var html = '';
+  Object.keys(byCat).sort().forEach(function(cat){
+    html += '<div class="cat-group"><div class="cat-title">' + cat + '</div>';
+    byCat[cat].forEach(function(it){
+      var checked = !!list.checked[it.key];
+      html += '<div class="item-row' + (checked ? ' checked' : '') + '">' +
+        '<input type="checkbox" data-item-key="' + encodeURIComponent(it.key) + '" ' + (checked ? 'checked' : '') + '>' +
+        '<span class="item-text">' + it.nom + ' — ' + it.qte + ' ' + it.unite + '</span>' +
+        '</div>';
+    });
+    html += '</div>';
+  });
+  el.innerHTML = html || '<p class="empty">Aucune recette planifiée.</p>';
+  el.querySelectorAll('[data-item-key]').forEach(function(cb){
+    cb.addEventListener('change', function(){
+      var key = decodeURIComponent(cb.getAttribute('data-item-key'));
+      var checked = cb.checked;
+      list.checked[key] = checked; // optimiste
+      cb.closest('.item-row').classList.toggle('checked', checked);
+      run('toggleStock', [key, checked], {queueable:true, queueKey:'toggleStock:'+key}).catch(function(err){
+        showToast('Erreur : ' + err.message);
+      });
+    });
+  });
+}
+
+function renderProfil() {
+  if (!STATE.profile) return;
+  document.getElementById('fCalories').value = STATE.profile.calories;
+  document.getElementById('fProtein').value = STATE.profile.proteinPct;
+  document.getElementById('fCarb').value = STATE.profile.carbPct;
+  document.getElementById('fFat').value = STATE.profile.fatPct;
+  updateMacroPreview();
+
+  var editor = document.getElementById('scheduleEditor');
+  var html = '';
+  JOURS.forEach(function(jour){
+    var v = STATE.schedule[jour];
+    html += '<div class="schedule-row"><span>' + JOUR_LABEL[jour] + '</span>' +
+      '<select data-day="' + jour + '">' +
+      ['rapide','normal','long'].map(function(t){
+        return '<option value="' + t + '"' + (t === v ? ' selected' : '') + '>' + TEMPS_LABEL[t] + '</option>';
+      }).join('') +
+      '</select></div>';
+  });
+  editor.innerHTML = html;
+}
+
+function updateMacroPreview() {
+  var kcal = Number(document.getElementById('fCalories').value) || 0;
+  var p = Number(document.getElementById('fProtein').value) || 0;
+  var c = Number(document.getElementById('fCarb').value) || 0;
+  var f = Number(document.getElementById('fFat').value) || 0;
+  var sum = p + c + f;
+  var pg = Math.round(kcal * p / 100 / 4);
+  var cg = Math.round(kcal * c / 100 / 4);
+  var fg = Math.round(kcal * f / 100 / 9);
+  var warn = sum !== 100 ? ' ⚠️ le total doit faire 100% (actuellement ' + sum + '%)' : '';
+  document.getElementById('macroPreview').textContent =
+    'Soit environ ' + pg + ' g protéines · ' + cg + ' g glucides · ' + fg + ' g lipides' + warn;
+}
+['fCalories','fProtein','fCarb','fFat'].forEach(function(id){
+  document.getElementById(id).addEventListener('input', updateMacroPreview);
+});
+
+// ---------------------------------------------------------------------------
+// Actions
+// ---------------------------------------------------------------------------
+document.getElementById('regenWeekBtn').addEventListener('click', function(){
+  if (!confirm('Régénérer tout le planning de la semaine ? Les repas déjà choisis seront remplacés.')) return;
+  run('regeneratePlan', [], {queueable:false}).then(function(result){
+    if (result) { STATE = result; render(); showToast('Semaine régénérée.'); }
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
+document.getElementById('saveProfileBtn').addEventListener('click', function(){
+  var p = {
+    calories: Number(document.getElementById('fCalories').value),
+    proteinPct: Number(document.getElementById('fProtein').value),
+    carbPct: Number(document.getElementById('fCarb').value),
+    fatPct: Number(document.getElementById('fFat').value)
+  };
+  if (p.proteinPct + p.carbPct + p.fatPct !== 100) {
+    showToast('Le total des macros doit faire 100%.'); return;
+  }
+  STATE.profile = p; // optimiste
+  run('saveProfile', [p], {queueable:true, queueKey:'saveProfile'}).then(function(result){
+    if (result) { STATE = result; render(); }
+    showToast('Profil enregistré.');
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
+document.getElementById('saveScheduleBtn').addEventListener('click', function(){
+  var s = {};
+  document.querySelectorAll('#scheduleEditor [data-day]').forEach(function(sel){
+    s[sel.getAttribute('data-day')] = sel.value;
+  });
+  STATE.schedule = s; // optimiste
+  run('saveSchedule', [s], {queueable:true, queueKey:'saveSchedule'}).then(function(result){
+    if (result) { STATE = result; render(); }
+    showToast('Emploi du temps enregistré.');
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
+document.getElementById('flushBtn').addEventListener('click', function(){ flushQueue().then(render); });
+
+// ---------------------------------------------------------------------------
+// Navigation par onglets
+// ---------------------------------------------------------------------------
+document.querySelectorAll('nav.tabs button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.remove('active'); });
+    document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.getAttribute('data-tab')).classList.add('active');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Overlay clé d'accès
+// ---------------------------------------------------------------------------
+function requireKey() {
+  if (KEY) return false;
+  document.getElementById('overlay').style.display = 'flex';
+  return true;
+}
+document.getElementById('keySubmit').addEventListener('click', function(){
+  var v = document.getElementById('keyInput').value.trim();
+  if (!v) return;
+  localStorage.setItem('cn-key', v);
+  KEY = v;
+  document.getElementById('overlay').style.display = 'none';
+  boot();
+});
+
+// ---------------------------------------------------------------------------
+// Boot
+// ---------------------------------------------------------------------------
+function boot() {
+  if (requireKey()) return;
+  if (STATE) render();
+  fetchData();
+  flushQueue().then(render);
+}
+boot();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js'); });
+}
+</script>
+</body>
+</html>
