@@ -155,7 +155,22 @@ var FUNCTIONS = {
     var day = db.week.plan[jour];
     var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
     day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id, db.profile.objectif);
-    db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList);
+    db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Nombre de personnes pour UN repas d'UN jour de la semaine en cours (1 par defaut) :
+  // affecte uniquement les quantites de la liste de courses, pas le choix des recettes.
+  setPersonnes: function (jour, slotKey, n) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    n = Math.round(Number(n));
+    if (!n || n < 1) n = 1;
+    if (n > 20) n = 20;
+    if (!db.week.personnes) db.week.personnes = defaultPersonnes();
+    if (!db.week.personnes[jour]) db.week.personnes[jour] = {};
+    db.week.personnes[jour][slotKey] = n;
+    db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes);
     saveDb(db);
     return getSnapshot(db);
   },
@@ -212,7 +227,7 @@ var FUNCTIONS = {
     ensureWeek(db, false);
     if (caloriesChanged) {
       db.week.plan = generatePlan(db.week.schedule, db.profile);
-      db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList);
+      db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes);
     }
     saveDb(db);
     return getSnapshot(db);
@@ -311,16 +326,26 @@ function generatePlan(schedule, profile) {
   return plan;
 }
 
-function buildShoppingList(plan, previousList) {
+function defaultPersonnes() {
+  var p = {};
+  JOURS.forEach(function (j) {
+    p[j] = {};
+    MEAL_SLOTS.forEach(function (s) { p[j][s.key] = 1; });
+  });
+  return p;
+}
+
+function buildShoppingList(plan, previousList, personnes) {
   var totals = {}; // key "nom|unite" -> {nom, unite, categorie, qte}
   JOURS.forEach(function (jour) {
     MEAL_SLOTS.forEach(function (slot) {
       var recette = plan[jour][slot.key];
       if (!recette) return;
+      var portions = (personnes && personnes[jour] && personnes[jour][slot.key]) || 1;
       recette.ingredients.forEach(function (ing) {
         var key = ing.nom + '|' + ing.unite;
         if (!totals[key]) totals[key] = {key: key, nom: ing.nom, unite: ing.unite, categorie: ing.categorie, qte: 0};
-        totals[key].qte += ing.qte;
+        totals[key].qte += ing.qte * portions;
       });
     });
   });
@@ -356,13 +381,16 @@ function ensureWeek(db, force) {
   var weekStart = isoDate(mondayOf(new Date()));
   if (force || !db.week || db.week.weekStart !== weekStart) {
     var plan = generatePlan(db.schedule, db.profile);
+    var personnes = defaultPersonnes();
     db.week = {
       weekStart: weekStart,
       schedule: JSON.parse(JSON.stringify(db.schedule)),
       plan: plan,
-      shoppingList: buildShoppingList(plan, force ? null : (db.week && db.week.shoppingList))
+      personnes: personnes,
+      shoppingList: buildShoppingList(plan, force ? null : (db.week && db.week.shoppingList), personnes)
     };
   }
+  if (!db.week.personnes) db.week.personnes = defaultPersonnes();
 }
 
 function normalizeProfile(p) {

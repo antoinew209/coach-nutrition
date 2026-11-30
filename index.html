@@ -37,6 +37,7 @@
   .meal-kcal{font-size:0.75rem;color:var(--muted);}
   .icon-btn{border:none;background:var(--accent-light);color:var(--accent);width:32px;height:32px;border-radius:8px;font-size:1rem;cursor:pointer;flex:none;}
   .icon-btn:active{transform:scale(0.95);}
+  .people-select{width:48px;flex:none;padding:5px 2px;font-size:0.78rem;text-align:center;}
   button.primary{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:11px 16px;font-size:0.92rem;font-weight:600;cursor:pointer;width:100%;}
   button.secondary{background:var(--accent-light);color:var(--accent);border:none;border-radius:10px;padding:10px 14px;font-size:0.85rem;font-weight:600;cursor:pointer;}
   .cat-group{margin-bottom:10px;}
@@ -331,11 +332,15 @@ function renderPlanning() {
       ' <span class="badge ' + temps + '">' + TEMPS_LABEL[temps] + '</span></h3>';
     SLOTS.forEach(function(slot){
       var meal = STATE.week.plan[jour][slot.key];
+      var personnes = (STATE.week.personnes && STATE.week.personnes[jour] && STATE.week.personnes[jour][slot.key]) || 1;
       html += '<div class="meal-row">' +
         '<div class="meal-label">' + slot.label + '</div>' +
         '<div class="meal-info"><div class="meal-name">' + (meal ? meal.nom : '—') + '</div>' +
         (meal ? '<div class="meal-kcal">' + meal.kcal + ' kcal · ' + meal.minutes + ' min</div>' : '') +
         '</div>' +
+        '<select class="people-select" data-personnes-jour="' + jour + '" data-personnes-slot="' + slot.key + '" title="Nombre de personnes pour ce repas">' +
+        [1,2,3].map(function(n){ return '<option value="' + n + '"' + (n === personnes ? ' selected' : '') + '>👥' + n + '</option>'; }).join('') +
+        '</select>' +
         '<button class="icon-btn" data-regen-jour="' + jour + '" data-regen-slot="' + slot.key + '" title="Changer">🔄</button>' +
         '</div>';
     });
@@ -347,6 +352,16 @@ function renderPlanning() {
       var jour = btn.getAttribute('data-regen-jour');
       var slot = btn.getAttribute('data-regen-slot');
       run('regenerateMeal', [jour, slot], {queueable:false}).then(function(result){
+        if (result) { STATE = result; render(); }
+      }).catch(function(err){ showToast('Erreur : ' + err.message); });
+    });
+  });
+  el.querySelectorAll('[data-personnes-jour]').forEach(function(sel){
+    sel.addEventListener('change', function(){
+      var jour = sel.getAttribute('data-personnes-jour');
+      var slot = sel.getAttribute('data-personnes-slot');
+      var n = Number(sel.value);
+      run('setPersonnes', [jour, slot, n], {queueable:true, queueKey:'personnes:'+jour+':'+slot}).then(function(result){
         if (result) { STATE = result; render(); }
       }).catch(function(err){ showToast('Erreur : ' + err.message); });
     });
