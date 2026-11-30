@@ -165,8 +165,85 @@ var FUNCTIONS = {
     db.week.shoppingList.checked[itemKey] = !!checked;
     saveDb(db);
     return getSnapshot(db);
+  },
+  // Point d'entree pour les sources externes (ex: raccourci iOS lisant Apple Sante) :
+  // poids -> met a jour le profil + recalcule calories/macros si les stats sont connues ;
+  // seance -> ajoute une ligne a l'historique d'activite (purement informatif, v1).
+  checkin: function (payload) {
+    payload = payload || {};
+    var db = loadDb();
+    if (!db.poidsHistory) db.poidsHistory = [];
+    if (!db.activityLog) db.activityLog = [];
+    var date = (typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)) ? payload.date : isoDate(new Date());
+    var caloriesChanged = false;
+
+    var poids = Number(payload.poids);
+    if (poids > 0) {
+      poids = Math.round(poids * 10) / 10;
+      db.profile.stats.poids = poids;
+      db.poidsHistory = db.poidsHistory.filter(function (e) { return e.date !== date; });
+      db.poidsHistory.push({date: date, poids: poids});
+      db.poidsHistory.sort(function (a, b) { return a.date.localeCompare(b.date); });
+      if (db.poidsHistory.length > 90) db.poidsHistory = db.poidsHistory.slice(-90);
+
+      var recalc = recalcCalories(db.profile);
+      if (recalc) {
+        db.profile.calories = recalc.calories;
+        db.profile.proteinPct = recalc.proteinPct;
+        db.profile.carbPct = recalc.carbPct;
+        db.profile.fatPct = recalc.fatPct;
+        caloriesChanged = true;
+      }
+    }
+
+    var seance = payload.seance;
+    if (seance && seance.type) {
+      db.activityLog.push({
+        date: date,
+        source: String(seance.source || 'Basic-Fit').slice(0, 40),
+        type: String(seance.type).slice(0, 60),
+        dureeMin: Number(seance.dureeMin) || null,
+        kcal: Number(seance.kcal) || null
+      });
+      db.activityLog.sort(function (a, b) { return a.date.localeCompare(b.date); });
+      if (db.activityLog.length > 60) db.activityLog = db.activityLog.slice(-60);
+    }
+
+    ensureWeek(db, false);
+    if (caloriesChanged) {
+      db.week.plan = generatePlan(db.week.schedule, db.profile);
+      db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList);
+    }
+    saveDb(db);
+    return getSnapshot(db);
   }
 };
+
+// Reprend la formule de Mifflin-St Jeor utilisee par le calculateur cote client,
+// pour recalculer calories/macros automatiquement quand le poids est mis a jour
+// (ex: via le raccourci iOS). Retourne null si les stats sont incompletes.
+var ACTIVITY_FACTOR = {sedentaire: 1.2, leger: 1.375, modere: 1.55, intense: 1.725};
+var OBJECTIF_ADJUST = {'perte-gras': 0.80, 'maintien': 1.0, 'prise-muscle': 1.10};
+var OBJECTIF_MACROS = {
+  'perte-gras': {proteinPct: 35, carbPct: 35, fatPct: 30},
+  'maintien': {proteinPct: 30, carbPct: 40, fatPct: 30},
+  'prise-muscle': {proteinPct: 25, carbPct: 50, fatPct: 25}
+};
+var CALORIES_PLANCHER = {homme: 1500, femme: 1200};
+
+function recalcCalories(profile) {
+  var s = profile.stats;
+  if (!s || !s.age || !s.poids || !s.taille) return null;
+  var bmr = s.sexe === 'femme'
+    ? (10 * s.poids + 6.25 * s.taille - 5 * s.age - 161)
+    : (10 * s.poids + 6.25 * s.taille - 5 * s.age + 5);
+  var tdee = bmr * (ACTIVITY_FACTOR[s.activite] || 1.55);
+  var calories = Math.round(tdee * (OBJECTIF_ADJUST[profile.objectif] || 1.0));
+  var plancher = CALORIES_PLANCHER[s.sexe] || 1200;
+  if (calories < plancher) calories = plancher;
+  var macros = OBJECTIF_MACROS[profile.objectif] || OBJECTIF_MACROS.maintien;
+  return {calories: calories, proteinPct: macros.proteinPct, carbPct: macros.carbPct, fatPct: macros.fatPct};
+}
 
 // ---------------------------------------------------------------------------
 // Plan / shopping list logic
@@ -325,7 +402,7 @@ function defaultDb() {
     lundi: 'rapide', mardi: 'normal', mercredi: 'normal', jeudi: 'rapide',
     vendredi: 'normal', samedi: 'long', dimanche: 'long'
   });
-  return {profile: profile, schedule: schedule, week: null};
+  return {profile: profile, schedule: schedule, week: null, poidsHistory: [], activityLog: []};
 }
 
 function getSnapshot(db) {
@@ -336,7 +413,9 @@ function getSnapshot(db) {
     profile: db.profile,
     schedule: db.schedule,
     recipes: RECIPES,
-    week: db.week
+    week: db.week,
+    poidsHistory: db.poidsHistory || [],
+    activityLog: db.activityLog || []
   };
 }
 
@@ -359,6 +438,8 @@ function loadDb() {
   try { db = JSON.parse(text); } catch (err) { db = defaultDb(); }
   if (!db.profile) db.profile = defaultDb().profile;
   if (!db.schedule) db.schedule = defaultDb().schedule;
+  if (!db.poidsHistory) db.poidsHistory = [];
+  if (!db.activityLog) db.activityLog = [];
   return db;
 }
 

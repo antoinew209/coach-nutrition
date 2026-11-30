@@ -121,6 +121,16 @@
     </div>
 
     <div class="card">
+      <h3 style="margin-top:0;">Suivi poids &amp; activité</h3>
+      <label for="fCheckinPoids">Pesée d'aujourd'hui (kg)</label>
+      <input type="number" id="fCheckinPoids" min="30" max="300" step="0.1">
+      <button class="secondary" id="checkinBtn" type="button" style="margin-top:8px;width:100%;">⚖️ Enregistrer la pesée</button>
+      <div class="macro-line" id="poidsHistoryLine" style="margin-top:10px;"></div>
+      <div class="macro-line" id="activityLogLine" style="margin-top:6px;"></div>
+      <p class="macro-line" style="margin-top:10px;">Si vos stats (âge/taille/activité) sont déjà renseignées ci-dessus, enregistrer une pesée recalcule automatiquement vos calories/macros. Sur iPhone, un raccourci Apple Santé peut envoyer automatiquement votre poids (1byone) et vos séances (Basic-Fit) ici — voir le README du dépôt.</p>
+    </div>
+
+    <div class="card">
       <h3 style="margin-top:0;">Objectif nutritionnel</h3>
       <label for="fCalories">Calories cibles / jour (kcal)</label>
       <input type="number" id="fCalories" min="1000" max="5000" step="10">
@@ -395,6 +405,7 @@ function renderProfil() {
   if (stats.taille) document.getElementById('fTaille').value = stats.taille;
   document.getElementById('fActivite').value = stats.activite || 'modere';
   updateMacroPreview();
+  renderCheckinHistory();
 
   var editor = document.getElementById('scheduleEditor');
   var html = '';
@@ -426,6 +437,20 @@ function updateMacroPreview() {
 ['fCalories','fProtein','fCarb','fFat'].forEach(function(id){
   document.getElementById(id).addEventListener('input', updateMacroPreview);
 });
+
+function renderCheckinHistory() {
+  var ph = STATE.poidsHistory || [];
+  var phEl = document.getElementById('poidsHistoryLine');
+  phEl.textContent = ph.length
+    ? 'Historique poids : ' + ph.slice(-8).reverse().map(function(e){ return e.poids + ' kg (' + e.date.slice(5) + ')'; }).join(' · ')
+    : 'Aucune pesée enregistrée encore.';
+
+  var al = STATE.activityLog || [];
+  var alEl = document.getElementById('activityLogLine');
+  alEl.textContent = al.length
+    ? 'Dernières séances : ' + al.slice(-5).reverse().map(function(e){ return e.type + ' (' + e.date.slice(5) + ')'; }).join(' · ')
+    : 'Aucune séance enregistrée encore.';
+}
 
 // ---------------------------------------------------------------------------
 // Calculateur de besoins (Mifflin-St Jeor) selon l'objectif
@@ -504,6 +529,16 @@ document.getElementById('saveProfileBtn').addEventListener('click', function(){
     if (result) { STATE = result; render(); }
     showToast('Profil enregistré.');
   }).catch(function(err){ showToast('Erreur : ' + err.message); });
+});
+
+document.getElementById('checkinBtn').addEventListener('click', function(){
+  var poids = Number(document.getElementById('fCheckinPoids').value);
+  if (!poids) { showToast('Entrez votre poids.'); return; }
+  run('checkin', [{poids: poids}], {queueable:true, queueKey:'checkin-poids'}).then(function(result){
+    if (result) { STATE = result; render(); }
+    showToast('Pesée enregistrée.');
+  }).catch(function(err){ showToast('Erreur : ' + err.message); });
+  document.getElementById('fCheckinPoids').value = '';
 });
 
 document.getElementById('saveScheduleBtn').addEventListener('click', function(){

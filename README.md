@@ -52,6 +52,44 @@ semaine en cours).
   conservées item par item d'une régénération à l'autre, mais repartent à zéro
   chaque nouvelle semaine.
 
+## Suivi automatique (iPhone)
+
+Basic-Fit et 1byone Health n'ont pas d'API publique, mais les deux peuvent écrire
+dans **Apple Santé** sur iPhone. L'app expose une fonction `checkin` (poids +
+séance) qu'un raccourci iOS peut appeler automatiquement :
+
+1. App **Raccourcis** → nouveau raccourci.
+2. Action *Rechercher des échantillons de santé* → type **Poids**, trier par date
+   décroissante, limiter à **1**.
+3. Action *Obtenir les détails des échantillons de santé* → *Quantité*, puis
+   *Convertir l'unité* en **kilogrammes** si besoin.
+4. (Optionnel) Action *Rechercher des entraînements* → type **Tous**, filtre
+   date = aujourd'hui, limiter à 1 → récupérer *Type d'entraînement* et *Durée*.
+5. Action *Obtenir le contenu de l'URL* :
+   - URL : l'URL `/exec` du déploiement (celle déjà dans `index.html`)
+   - Méthode : **POST**
+   - Corps de requête → **JSON** :
+     ```json
+     {
+       "key": "VOTRE_CLE_API",
+       "fn": "checkin",
+       "args": [{
+         "poids": [Quantité convertie],
+         "date": [Date actuelle au format AAAA-MM-JJ],
+         "seance": { "source": "Basic-Fit", "type": [Type d'entraînement], "dureeMin": [Durée] }
+       }]
+     }
+     ```
+6. Activer une automatisation personnelle : *Automatisation → Nouvelle →
+   Heure du jour* (ex: tous les matins) ou déclenchée à l'ouverture de l'app
+   Santé/Basic-Fit/1byone Health, qui lance ce raccourci.
+
+Le poids met à jour le profil et, si âge/taille/activité sont déjà renseignés
+dans l'onglet Profil (via le calculateur), recalcule automatiquement calories
+et macros. La séance est purement informative (historique affiché dans
+l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app, sans
+raccourci.
+
 ## Limites connues (v1)
 
 - Pas de restrictions alimentaires/allergies ni de suivi de quantités en stock
