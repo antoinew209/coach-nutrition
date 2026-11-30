@@ -454,6 +454,22 @@ var FUNCTIONS = {
     saveDb(db);
     return getSnapshot(db);
   },
+  // Choix d'un plat precis pour un repas (onglet Recettes, ou detail d'un repas). La portion est
+  // ajustee au budget comme pour un tirage ; les restrictions ne bloquent pas un choix explicite.
+  setMeal: function (jour, slotKey, recipeId) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    if (JOURS.indexOf(jour) < 0 || !MEAL_SLOTS.some(function (s) { return s.key === slotKey; })) throw new Error('repas inconnu');
+    var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
+    var r = RECIPES.filter(function (x) { return x.id === recipeId; })[0];
+    if (!r) throw new Error('recette inconnue');
+    if (recipesFor(slot.type).indexOf(r) < 0) throw new Error('cette recette ne se sert pas a ce repas');
+    db.week.plan[jour][slotKey] = PLAT_SLOTS.indexOf(slotKey) >= 0
+      ? avecPortion_(r, portionPour_(r, targetKcalFor(db.profile, slotKey))) : r;
+    rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
   // Nombre de personnes pour UN repas d'UN jour de la semaine en cours (1 par defaut) :
   // affecte uniquement les quantites de la liste de courses, pas le choix des recettes.
   setPersonnes: function (jour, slotKey, n) {
@@ -952,11 +968,34 @@ function ensureWeek(db, force) {
     var oldList = force ? null : (db.week && db.week.shoppingList);
     // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
     var sport = (force && db.week && db.week.weekStart === weekStart && db.week.sport) ? db.week.sport : sportFromHabits_(db.sportHabits);
-    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, shoppingList: oldList};
+    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, shoppingList: oldList, version: PLAN_VERSION};
     rebuildList_(db);
   }
   if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
   if (!db.week.sport) db.week.sport = sportFromHabits_(db.sportHabits);
+  migrePlan_(db);
+}
+
+// Semaine composee avant l'arrivee des plats favoris (30/11) : ses dejeuners/diners generiques sont
+// remplaces par des plats favoris (portion ajustee) des aujourd'hui, sans attendre lundi ; le reste
+// (petit-dej, collations, personnes, sport, cases cochees) ne bouge pas. Une seule fois par semaine.
+var PLAN_VERSION = 2;
+function migrePlan_(db) {
+  if (db.week.version >= PLAN_VERSION) return;
+  var change = false;
+  JOURS.forEach(function (j) {
+    PLAT_SLOTS.forEach(function (k) {
+      var m = db.week.plan[j][k];
+      if (m && m.fav && m.portion) return;
+      var favs = candidatsRepas_(k, db.restrictions).filter(function (r) { return r.fav; });
+      if (!favs.length) return;
+      if (m && m.fav) { db.week.plan[j][k] = avecPortion_(m, portionPour_(m, targetKcalFor(db.profile, k))); change = true; return; }
+      regenSlot_(db, j, k);
+      change = true;
+    });
+  });
+  db.week.version = PLAN_VERSION;
+  if (change) rebuildList_(db);
 }
 
 // ---------------------------------------------------------------------------
@@ -1100,6 +1139,7 @@ function getSnapshot(db) {
     profile: db.profile,
     schedule: db.schedule,
     recipes: RECIPES,
+    horsRestrictions: RECIPES.filter(function (r) { return !recipeAllowed(r, db.restrictions); }).map(function (r) { return r.id; }),
     week: db.week,
     poidsHistory: db.poidsHistory || [],
     activityLog: db.activityLog || [],
