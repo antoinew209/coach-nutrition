@@ -47,6 +47,11 @@
   .item-row input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);}
   .item-row.checked .item-text{color:var(--muted);text-decoration:line-through;}
   .item-text{font-size:0.9rem;flex:1;}
+  .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
+  .duo{font-size:0.75rem;}
+  button.link{background:none;border:none;color:var(--accent);font-size:0.82rem;padding:8px 0 0;cursor:pointer;font-weight:600;}
+  .sport-mini{display:flex;justify-content:space-between;align-items:center;font-size:0.9rem;}
+  .sport-mini button.link{padding:0;}
   label.item-row{display:flex;margin:0;color:var(--text);font-size:inherit;cursor:pointer;}
   label{font-size:0.82rem;color:var(--muted);display:block;margin:10px 0 4px;}
   .chips{display:flex;flex-wrap:wrap;gap:6px;}
@@ -173,17 +178,17 @@
       <div id="tomorrowMeals"></div>
     </div>
     <div class="card">
-      <h3 class="sec">Poids &amp; activité</h3>
+      <h3 class="sec">Poids</h3>
       <div class="macro-line" id="poidsSummary"></div>
       <div class="chart-wrap" id="poidsChart"></div>
-      <div class="range-btns" id="poidsRange">
+      <div class="range-btns" id="poidsRange" hidden>
         <button type="button" data-range="30">1 mois</button>
         <button type="button" data-range="90" class="active">3 mois</button>
         <button type="button" data-range="0">Tout</button>
       </div>
       <div class="inline-form"><input type="number" id="fCheckinPoids" min="30" max="300" step="0.1" placeholder="Pesée du jour (kg)" inputmode="decimal">
       <button class="primary" id="checkinBtn" type="button">⚖️ Enregistrer</button></div>
-      <div class="macro-line" id="activityLogLine" style="margin-top:10px;"></div>
+      <div class="macro-line" id="activityLogLine" hidden></div>
     </div>
 
   </section>
@@ -279,14 +284,12 @@
       <label>Repas pris à deux chaque semaine</label>
       <table class="share-grid" id="shareGrid"></table>
       <button class="primary" id="savePartageBtn" type="button" style="margin-top:12px;">Enregistrer les repas partagés</button>
-      <p class="macro-line" style="margin-top:8px;">Même régime pour vous deux : les recettes sont choisies pour vous, et l'autre portion est ajustée à ses besoins (liste de courses comprise). Le sélecteur 👥 d'un repas reste possible pour une exception ou un invité (portion entière). La grille s'applique dès aujourd'hui et à chaque nouvelle semaine.</p>
     </div>
 
     <div class="card">
       <h3 style="margin-top:0;">Sport habituel</h3>
       <div id="habitsEditor"></div>
       <button class="primary" id="saveHabitsBtn" type="button" style="margin-top:12px;">Enregistrer mes séances habituelles</button>
-      <p class="macro-line" style="margin-top:8px;">Les jours de sport, les portions du déjeuner, du dîner et de la collation grossissent (liste de courses comprise) : la moitié de la dépense estimée de la séance en perte de gras, toute la dépense sinon. Le matin d'une séance, une notification vous demande de la confirmer ou de l'annuler ; sans réponse, elle reste prévue. Une séance remontée par Garmin ou Basic-Fit (Apple Santé) la confirme d'elle-même.</p>
     </div>
 
     <div class="card">
@@ -303,7 +306,6 @@
       <input type="text" id="fExclus" placeholder="ex : champignons, avocat">
       <div class="macro-line" id="compatLine"></div>
       <button class="primary" id="saveRestrictionsBtn" type="button" style="margin-top:12px;">Enregistrer les restrictions</button>
-      <p class="macro-line" style="margin-top:8px;">Seuls les repas de la semaine qui ne respectent plus vos restrictions sont remplacés. Allergènes déduits des ingrédients des recettes : vérifiez toujours les étiquettes.</p>
     </div>
 
     <div class="card">
@@ -311,7 +313,6 @@
       <label class="check-row"><input type="checkbox" data-autosave id="fCalAuto"> Adapter chaque semaine le temps de cuisine à mon agenda</label>
       <button class="secondary" id="calSyncBtn" type="button" style="margin-top:8px;width:100%;">📅 Relire mon agenda maintenant</button>
       <div class="macro-line" id="calDetail" style="margin-top:8px;"></div>
-      <p class="macro-line" style="margin-top:8px;">Temps libre le soir (17h30–21h30 en semaine, 10h–21h30 le week-end) : moins d'1 h → Rapide, 1 h à 2 h 30 → Normal, au-delà → Batch. Les jours passés ne bougent pas ; seuls les jours dont le temps change ont de nouveaux repas. Désactivé, l'emploi du temps ci-dessous s'applique.</p>
     </div>
 
     <div class="card">
@@ -325,7 +326,7 @@
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">Emploi du temps (temps de cuisine par jour)</h3>
+      <h3 style="margin-top:0;">Temps de cuisine par jour</h3>
       <div id="scheduleEditor"></div>
       <button class="primary" id="saveScheduleBtn" type="button" style="margin-top:12px;">Enregistrer l'emploi du temps</button>
     </div>
@@ -532,14 +533,9 @@ function mealInfo(jour, slotKey) {
 }
 function mealRow(jour, slotKey) {
   var mi = mealInfo(jour, slotKey), sub = [];
-  if (mi.meal) {
-    sub.push(mi.meal.minutes + ' min');
-    if (mi.px !== 1) sub.push('portion ×' + facteurTxt(mi.px));
-    if (mi.n >= 2) sub.push('👥 ' + mi.n);
-  }
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
-    '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
+    '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) + (mi.n >= 2 ? ' <span class="duo">👥</span>' : '') : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
     (mi.meal ? '<span class="row-kcal">' + mi.kcal + ' kcal</span>' : '') + '<span class="chev">›</span></div>';
 }
@@ -563,8 +559,11 @@ function renderToday() {
     el.innerHTML = '<p class="empty">Chargement de la semaine…</p>'; tm.innerHTML = '';
     return;
   }
-  title.textContent = 'Aujourd\'hui · ' + JOUR_LABEL[t.jour].toLowerCase() + ' · ' + nb(dayKcal(t.jour)) + ' kcal';
-  el.innerHTML = SLOTS.map(function(s){ return mealRow(t.jour, s.key); }).join('');
+  title.textContent = 'Aujourd\'hui';
+  el.innerHTML = SLOTS.map(function(s){ return mealRow(t.jour, s.key); }).join('') +
+    (!(STATE.week.sport || {})[t.jour] ? '<button class="link" type="button" id="addSport">＋ Séance de sport aujourd\'hui</button>' : '');
+  var add = document.getElementById('addSport');
+  if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
   wireRows(el);
   var idx = JOURS.indexOf(t.jour);
   if (idx < 6) {
@@ -586,11 +585,9 @@ function renderPlanning() {
   var sport = STATE.week.sport || {}, facteurs = STATE.sportFacteurs || {};
   el.innerHTML = JOURS.map(function(jour, i){
     var temps = STATE.week.schedule[jour], sp = sport[jour], f = facteurs[jour];
-    var tag = sp
-      ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + ' ' + sp.dureeMin + ' min' + (f ? ' · ×' + facteurTxt(f.facteur) : '') + '</span>'
-      : '<span class="tag" style="color:var(--muted)">' + nb(dayKcal(jour)) + ' kcal</span>';
+    var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
     return '<div class="card day-card' + (i === idxToday ? ' today' : '') + (idxToday >= 0 && i < idxToday ? ' past' : '') + '" id="day-' + jour + '">' +
-      '<div class="day-head"><b>' + JOUR_LABEL[jour] + (i === idxToday ? ' (aujourd\'hui)' : '') + '</b> <span class="badge ' + temps + '">' + TEMPS_LABEL[temps] + '</span>' + tag + '</div>' +
+      '<div class="day-head"><b>' + JOUR_LABEL[jour] + (i === idxToday ? ' · aujourd\'hui' : '') + '</b>' + tag + '</div>' +
       SLOTS.map(function(s){ return mealRow(jour, s.key); }).join('') + '</div>';
   }).join('');
   wireRows(el);
@@ -650,9 +647,9 @@ function openMeal(jour, slot, refresh) {
   if (!m) {
     h += '<h2>Aucune recette compatible</h2><p class="macro-line">Aucune recette de ce repas ne respecte vos restrictions. Choisissez-en une dans vos recettes.</p>';
   } else {
-    h += '<h2>' + esc(m.nom) + '</h2><div class="macro-line" style="margin:0;">' + m.minutes + ' min · ' + TEMPS_LABEL[m.temps] + (m.fav ? ' · ⭐ vos plats' : '') + '</div>';
-    var leg = 'Votre portion' + (mi.px !== 1 ? ' : ×' + facteurTxt(mi.px) + ' de la recette' + (mi.fx !== 1 ? ' (dont sport ×' + facteurTxt(mi.fx) + ')' : '') : '') + '.';
-    h += macrosHtml(m.kcal * k, m.proteines * k, m.glucides * k, m.lipides * k, leg);
+    h += '<h2>' + esc(m.nom) + '</h2>';
+    h += '<div class="kpi">' + nb(m.kcal * k) + ' kcal · ' + Math.round(m.proteines * k) + ' g de protéines · ' + m.minutes + ' min</div>';
+    if (mi.px !== 1) h += '<div class="macro-line" style="margin-top:2px;">Votre portion : ×' + facteurTxt(mi.px) + ' de la recette</div>';
     if (mi.n >= 2) h += partageTxt(mi.n, k, mi.pp);
     h += '<h4>Convives</h4><div class="stepper"><button type="button" data-pers="-1" aria-label="Une personne de moins">−</button><b>' + mi.n + ' personne' + (mi.n > 1 ? 's' : '') +
       '</b><button type="button" data-pers="1" aria-label="Une personne de plus">+</button></div>';
@@ -699,10 +696,10 @@ function openRecipe(id) {
   SHEET = {kind: 'recipe', id: id};
   var hors = (STATE.horsRestrictions || []).indexOf(id) >= 0;
   var types = recipeTypes(r);
-  var h = '<div class="macro-line" style="margin:0 0 4px;">' + types.map(slotLabel).join(' ou ') + (r.fav ? ' · ⭐ vos plats' : '') + '</div>' +
-    '<h2>' + esc(r.nom) + '</h2><div class="macro-line" style="margin:0;">' + r.minutes + ' min · ' + TEMPS_LABEL[r.temps] + '</div>';
+  var h = '<div class="macro-line" style="margin:0 0 4px;">' + types.map(slotLabel).join(' ou ') + '</div>' +
+    '<h2>' + esc(r.nom) + '</h2>';
   if (hors) h += '<p class="macro-line warn">⚠️ Ne respecte pas vos restrictions alimentaires.</p>';
-  h += macrosHtml(r.kcal, r.proteines, r.glucides, r.lipides, 'Une portion de la recette' + (r.fav ? ' (valeurs estimées). Au déjeuner et au dîner, la portion est ajustée à votre budget.' : '.'));
+  h += '<div class="kpi">' + nb(r.kcal) + ' kcal · ' + r.proteines + ' g de protéines · ' + r.minutes + ' min</div>';
   h += '<h4>Ingrédients (1 portion)</h4><ul class="ing-list">' + r.ingredients.map(function(i){
     return '<li><span>' + esc(joli(i.nom)) + '</span><span>' + fmtQte(i.qte, i.unite) + '</span></li>';
   }).join('') + '</ul>';
@@ -766,10 +763,9 @@ function renderRecettes() {
     return q.split(/\s+/).every(function(w){ return hay.indexOf(w) >= 0; });
   });
   items.sort(function(a, b){ return (hors[a.id] ? 1 : 0) - (hors[b.id] ? 1 : 0) || a.nom.localeCompare(b.nom, 'fr'); });
-  el.innerHTML = '<div class="macro-line" style="margin:0 0 6px;">' + items.length + ' recette' + (items.length > 1 ? 's' : '') + '</div>' +
-    (items.length ? '<div class="card" style="padding:4px 14px;">' + items.map(function(r){
+  el.innerHTML = (items.length ? '<div class="card" style="padding:4px 14px;">' + items.map(function(r){
       return '<div class="row-tap" data-rec="' + r.id + '"><div class="row-main"><div class="row-name">' + esc(r.nom) + '</div>' +
-        '<div class="row-sub">' + r.minutes + ' min · ' + r.proteines + ' g prot.' + (hors[r.id] ? ' · <span class="warn">hors restrictions</span>' : '') + '</div></div>' +
+        (hors[r.id] ? '<div class="row-sub warn">hors restrictions</div>' : '') + '</div>' +
         '<span class="row-kcal">' + r.kcal + ' kcal</span><span class="chev">›</span></div>';
     }).join('') + '</div>' : '<p class="empty">Aucune recette ne correspond.</p>');
   el.querySelectorAll('[data-rec]').forEach(function(row){
@@ -792,7 +788,7 @@ function renderCourses() {
   var list = STATE.week.shoppingList;
   var aAcheter = list.items.filter(function(it){ return !list.checked[it.key]; });
   var enStock = list.items.filter(function(it){ return list.checked[it.key]; });
-  summary.textContent = aAcheter.length ? aAcheter.length + ' article' + (aAcheter.length > 1 ? 's' : '') + ' à acheter · cochez ce que vous avez déjà' : 'Tout est acheté ✓';
+  summary.textContent = aAcheter.length ? aAcheter.length + ' article' + (aAcheter.length > 1 ? 's' : '') + ' à acheter' : 'Tout est acheté ✓';
   var row = function(it, checked){
     return '<label class="item-row' + (checked ? ' checked' : '') + '">' +
       '<input type="checkbox" data-item-key="' + encodeURIComponent(it.key) + '"' + (checked ? ' checked' : '') + '>' +
@@ -934,7 +930,7 @@ function renderPoidsChart() {
   var ph = STATE.poidsHistory || [];
   var el = document.getElementById('poidsChart'), sum = document.getElementById('poidsSummary');
   document.querySelectorAll('#poidsRange button').forEach(function(b){ b.classList.toggle('active', Number(b.getAttribute('data-range')) === POIDS_RANGE); });
-  document.getElementById('poidsRange').style.display = ph.length >= 2 ? '' : 'none';
+  
   if (ph.length < 2) {
     el.innerHTML = '';
     sum.textContent = ph.length ? 'Une pesée (' + kg(ph[0].poids) + ' kg) : la courbe apparaît dès la deuxième.' : 'Aucune pesée enregistrée encore.';
@@ -957,17 +953,7 @@ function renderPoidsChart() {
     d28.forEach(function(p){ var dx = dayNum(p.date) - mx; num += dx * (p.poids - my); den += dx * dx; });
     pente = den ? num / den * 7 : null;
   }
-  var txt = 'Dernière pesée : ' + kg(last.poids) + ' kg (' + shortDate(last.date) + ') · moyenne 7 j : ' + kg(moyenne7(ph, last.date)) + ' kg';
-  txt += ' · sur la période : ' + kg(avg[avg.length - 1] - avg[0], true) + ' kg';
-  if (pente != null) {
-    txt += ' · tendance 4 semaines : ' + kg(pente, true) + ' kg/sem';
-    if (STATE.profile && STATE.profile.objectif === 'perte-gras') {
-      var lo = last.poids * 0.005, hi = last.poids * 0.01;
-      txt += pente > -0.1 ? ' (stable : en perte de gras, visez −' + kg(lo) + ' à −' + kg(hi) + ' kg/sem)'
-           : pente < -hi * 1.2 ? ' (rapide : au-delà de 1 %/sem, risque de perdre du muscle)'
-           : ' (dans le rythme conseillé, 0,5 à 1 % du poids par semaine)';
-    }
-  }
+  var txt = kg(last.poids) + ' kg' + (pente != null ? ' · ' + kg(pente, true) + ' kg/semaine' : '');
   sum.textContent = txt;
 
   var W = 600, H = 240, L = 62, R = 10, T = 12, B = 34;
@@ -990,7 +976,7 @@ function renderPoidsChart() {
   svg += '<polyline fill="none" stroke="#2e7d45" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round" points="' +
     pts.map(function(p, k){ return X(p.date).toFixed(1) + ',' + Y(avg[k]).toFixed(1); }).join(' ') + '"/>';
   svg += '</svg>';
-  el.innerHTML = svg + '<div class="macro-line" style="margin-top:2px;">● pesées · <span style="color:#2e7d45;font-weight:600;">—</span> moyenne sur 7 jours</div>';
+  el.innerHTML = svg;
 }
 document.querySelectorAll('#poidsRange button').forEach(function(b){
   b.addEventListener('click', function(){
@@ -1203,18 +1189,15 @@ function renderSportToday() {
   var sp = (STATE.week.sport || {})[t.jour], f = (STATE.sportFacteurs || {})[t.jour];
   var html = '<div class="card sport-today">';
   if (sp && sp.statut === 'prevu') {
-    html += '<h3>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min prévue aujourd\'hui</h3>' +
-      '<div class="macro-line">Vous la faites ?' + (f ? ' Portions ×' + facteurTxt(f.facteur) + ' au déjeuner, au dîner et à la collation.' : '') + '</div>' +
-      '<div class="btn-row"><button class="primary" type="button" data-sport="confirme">✓ Oui</button>' +
-      '<button class="secondary" type="button" data-sport="annule">✗ Pas aujourd\'hui</button></div>';
+    html += '<h3>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min aujourd\'hui ?</h3>' +
+      '<div class="btn-row"><button class="primary" type="button" data-sport="confirme">Oui</button>' +
+      '<button class="secondary" type="button" data-sport="annule">Non</button></div>';
   } else if (sp && sp.statut === 'confirme') {
-    html += '<h3>✓ ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min aujourd\'hui</h3>' +
-      '<div class="macro-line">' + (f ? 'Portions ×' + facteurTxt(f.facteur) + ' (+' + f.extra + ' kcal) au déjeuner, au dîner et à la collation.' : '') +
-      (sp.source === 'seance' ? ' Séance reçue d\'Apple Santé.' : '') + '</div>' +
-      '<div class="btn-row"><button class="secondary" type="button" data-sport="annule">Annuler la séance</button></div>';
+    html += '<div class="sport-mini"><span>✓ ' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min</span>' +
+      '<button class="link" type="button" data-sport="annule">Annuler</button></div>';
   } else if (sp && sp.statut === 'annule') {
-    html += '<h3>Pas de sport aujourd\'hui</h3><div class="macro-line">' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min annulée : portions normales.</div>' +
-      '<div class="btn-row"><button class="secondary" type="button" data-sport="confirme">Finalement je la fais</button></div>';
+    html += '<div class="sport-mini"><span>Pas de sport aujourd\'hui</span>' +
+      '<button class="link" type="button" data-sport="confirme">Finalement si</button></div>';
   } else if (SPORT_FORM) {
     html += '<h3>Séance aujourd\'hui</h3><div class="habit-row"><select id="sportAddType">' +
       Object.keys(SPORT_LABEL).map(function(k){ return '<option value="' + k + '">' + SPORT_LABEL[k] + '</option>'; }).join('') +
@@ -1222,7 +1205,7 @@ function renderSportToday() {
       '<div class="btn-row"><button class="primary" type="button" data-sport="ajoute">Ajouter</button>' +
       '<button class="secondary" type="button" data-sport="fermer">Fermer</button></div>';
   } else {
-    el.innerHTML = '<button class="secondary" type="button" data-sport="ouvrir" style="width:100%;margin-bottom:12px;">＋ Séance de sport imprévue aujourd\'hui</button>';
+    el.innerHTML = '';
     wireSportToday(el, t.jour);
     return;
   }
