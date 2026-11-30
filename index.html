@@ -91,6 +91,36 @@
 
   <section class="tab" id="tab-profil">
     <div class="card">
+      <h3 style="margin-top:0;">Objectif &amp; besoins estimés</h3>
+      <label for="fObjectif">Objectif</label>
+      <select id="fObjectif">
+        <option value="perte-gras">Perte de gras</option>
+        <option value="maintien">Maintien</option>
+        <option value="prise-muscle">Prise de muscle</option>
+      </select>
+      <label for="fSexe">Sexe</label>
+      <select id="fSexe">
+        <option value="homme">Homme</option>
+        <option value="femme">Femme</option>
+      </select>
+      <label for="fAge">Âge</label>
+      <input type="number" id="fAge" min="10" max="100" step="1">
+      <label for="fPoids">Poids (kg)</label>
+      <input type="number" id="fPoids" min="30" max="300" step="0.5">
+      <label for="fTaille">Taille (cm)</label>
+      <input type="number" id="fTaille" min="100" max="250" step="1">
+      <label for="fActivite">Niveau d'activité</label>
+      <select id="fActivite">
+        <option value="sedentaire">Sédentaire (peu/pas de sport)</option>
+        <option value="leger">Légèrement actif (1-3 sport/sem)</option>
+        <option value="modere">Modérément actif (3-5 sport/sem)</option>
+        <option value="intense">Très actif (sport quotidien)</option>
+      </select>
+      <div class="macro-line" id="tdeePreview"></div>
+      <button class="secondary" id="calcNeedsBtn" type="button" style="margin-top:10px;width:100%;">🧮 Calculer mes calories &amp; macros</button>
+    </div>
+
+    <div class="card">
       <h3 style="margin-top:0;">Objectif nutritionnel</h3>
       <label for="fCalories">Calories cibles / jour (kcal)</label>
       <input type="number" id="fCalories" min="1000" max="5000" step="10">
@@ -357,6 +387,13 @@ function renderProfil() {
   document.getElementById('fProtein').value = STATE.profile.proteinPct;
   document.getElementById('fCarb').value = STATE.profile.carbPct;
   document.getElementById('fFat').value = STATE.profile.fatPct;
+  document.getElementById('fObjectif').value = STATE.profile.objectif || 'maintien';
+  var stats = STATE.profile.stats || {};
+  document.getElementById('fSexe').value = stats.sexe || 'homme';
+  if (stats.age) document.getElementById('fAge').value = stats.age;
+  if (stats.poids) document.getElementById('fPoids').value = stats.poids;
+  if (stats.taille) document.getElementById('fTaille').value = stats.taille;
+  document.getElementById('fActivite').value = stats.activite || 'modere';
   updateMacroPreview();
 
   var editor = document.getElementById('scheduleEditor');
@@ -391,6 +428,50 @@ function updateMacroPreview() {
 });
 
 // ---------------------------------------------------------------------------
+// Calculateur de besoins (Mifflin-St Jeor) selon l'objectif
+// ---------------------------------------------------------------------------
+var ACTIVITY_FACTOR = {sedentaire:1.2, leger:1.375, modere:1.55, intense:1.725};
+var OBJECTIF_ADJUST = {'perte-gras':0.80, 'maintien':1.0, 'prise-muscle':1.10};
+var OBJECTIF_MACROS = {
+  'perte-gras': {proteinPct:35, carbPct:35, fatPct:30},
+  'maintien': {proteinPct:30, carbPct:40, fatPct:30},
+  'prise-muscle': {proteinPct:25, carbPct:50, fatPct:25}
+};
+var OBJECTIF_LABEL = {'perte-gras':'perte de gras (-20%)', 'maintien':'maintien', 'prise-muscle':'prise de muscle (+10%)'};
+var CALORIES_PLANCHER = {homme:1500, femme:1200};
+
+document.getElementById('calcNeedsBtn').addEventListener('click', function(){
+  var sexe = document.getElementById('fSexe').value;
+  var age = Number(document.getElementById('fAge').value);
+  var poids = Number(document.getElementById('fPoids').value);
+  var taille = Number(document.getElementById('fTaille').value);
+  var activite = document.getElementById('fActivite').value;
+  var objectif = document.getElementById('fObjectif').value;
+  if (!age || !poids || !taille) {
+    showToast('Renseignez âge, poids et taille pour calculer vos besoins.'); return;
+  }
+  var bmr = sexe === 'femme'
+    ? (10 * poids + 6.25 * taille - 5 * age - 161)
+    : (10 * poids + 6.25 * taille - 5 * age + 5);
+  var tdee = bmr * (ACTIVITY_FACTOR[activite] || 1.55);
+  var calories = Math.round(tdee * (OBJECTIF_ADJUST[objectif] || 1.0));
+  var plancher = CALORIES_PLANCHER[sexe] || 1200;
+  if (calories < plancher) calories = plancher;
+  var macros = OBJECTIF_MACROS[objectif] || OBJECTIF_MACROS.maintien;
+
+  document.getElementById('fCalories').value = calories;
+  document.getElementById('fProtein').value = macros.proteinPct;
+  document.getElementById('fCarb').value = macros.carbPct;
+  document.getElementById('fFat').value = macros.fatPct;
+  updateMacroPreview();
+
+  document.getElementById('tdeePreview').textContent =
+    'Dépense estimée (TDEE) ≈ ' + Math.round(tdee) + ' kcal/jour · objectif ' + OBJECTIF_LABEL[objectif] +
+    ' → ' + calories + ' kcal/jour proposées. Ajustez puis « Enregistrer le profil ».';
+  showToast('Calculs appliqués, pensez à enregistrer.');
+});
+
+// ---------------------------------------------------------------------------
 // Actions
 // ---------------------------------------------------------------------------
 document.getElementById('regenWeekBtn').addEventListener('click', function(){
@@ -405,7 +486,15 @@ document.getElementById('saveProfileBtn').addEventListener('click', function(){
     calories: Number(document.getElementById('fCalories').value),
     proteinPct: Number(document.getElementById('fProtein').value),
     carbPct: Number(document.getElementById('fCarb').value),
-    fatPct: Number(document.getElementById('fFat').value)
+    fatPct: Number(document.getElementById('fFat').value),
+    objectif: document.getElementById('fObjectif').value,
+    stats: {
+      sexe: document.getElementById('fSexe').value,
+      age: Number(document.getElementById('fAge').value) || null,
+      poids: Number(document.getElementById('fPoids').value) || null,
+      taille: Number(document.getElementById('fTaille').value) || null,
+      activite: document.getElementById('fActivite').value
+    }
   };
   if (p.proteinPct + p.carbPct + p.fatPct !== 100) {
     showToast('Le total des macros doit faire 100%.'); return;

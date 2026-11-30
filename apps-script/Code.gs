@@ -154,7 +154,7 @@ var FUNCTIONS = {
     ensureWeek(db, false);
     var day = db.week.plan[jour];
     var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
-    day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id);
+    day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id, db.profile.objectif);
     db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList);
     saveDb(db);
     return getSnapshot(db);
@@ -192,7 +192,17 @@ function collectUsedIds(plan, exceptJour, exceptSlot) {
   return used;
 }
 
-function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId) {
+// En perte de gras, on favorise (parmi les recettes proches du budget calorique)
+// celles les plus riches en proteines, pour la satiete et la preservation musculaire.
+var PROTEIN_BONUS_PERTE_GRAS = 3; // kcal "virtuels" soustraits par gramme de proteines
+
+function scoreRecipe(r, targetKcal, objectif) {
+  var score = Math.abs(r.kcal - targetKcal);
+  if (objectif === 'perte-gras') score -= r.proteines * PROTEIN_BONUS_PERTE_GRAS;
+  return score;
+}
+
+function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId, objectif) {
   var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
   var maxOrder = TEMPS_ORDER[dayTemps] != null ? TEMPS_ORDER[dayTemps] : 2;
   var candidates = recipesFor(slot.type).filter(function (r) {
@@ -203,7 +213,7 @@ function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId) {
   }
   var fresh = candidates.filter(function (r) { return !usedIds[r.id]; });
   var pool = fresh.length > 0 ? fresh : candidates;
-  pool.sort(function (a, b) { return Math.abs(a.kcal - targetKcal) - Math.abs(b.kcal - targetKcal); });
+  pool.sort(function (a, b) { return scoreRecipe(a, targetKcal, objectif) - scoreRecipe(b, targetKcal, objectif); });
   return pool[0] || candidates[0];
 }
 
@@ -216,7 +226,7 @@ function generatePlan(schedule, profile) {
     MEAL_SLOTS.forEach(function (slot) {
       usedByType[slot.key] = usedByType[slot.key] || {};
       var target = targetKcalFor(profile, slot.key);
-      var pick = pickRecipe(slot.key, dayTemps, target, usedByType[slot.key], null);
+      var pick = pickRecipe(slot.key, dayTemps, target, usedByType[slot.key], null, profile.objectif);
       plan[jour][slot.key] = pick;
       usedByType[slot.key][pick.id] = true;
     });
@@ -284,7 +294,20 @@ function normalizeProfile(p) {
   var proteinPct = Number(p.proteinPct) || 30;
   var carbPct = Number(p.carbPct) || 40;
   var fatPct = Number(p.fatPct) || 30;
-  return {calories: calories, proteinPct: proteinPct, carbPct: carbPct, fatPct: fatPct};
+  var objectif = (p.objectif === 'perte-gras' || p.objectif === 'prise-muscle') ? p.objectif : 'maintien';
+  // Stats corporelles : utilisees uniquement par le calculateur de besoins (cote client),
+  // on les memorise pour ne pas avoir a les resaisir a chaque fois.
+  var stats = p.stats || {};
+  return {
+    calories: calories, proteinPct: proteinPct, carbPct: carbPct, fatPct: fatPct, objectif: objectif,
+    stats: {
+      sexe: (stats.sexe === 'femme') ? 'femme' : 'homme',
+      age: Number(stats.age) || null,
+      poids: Number(stats.poids) || null,
+      taille: Number(stats.taille) || null,
+      activite: ['sedentaire','leger','modere','intense'].indexOf(stats.activite) >= 0 ? stats.activite : 'modere'
+    }
+  };
 }
 
 function normalizeSchedule(s) {
@@ -297,7 +320,7 @@ function normalizeSchedule(s) {
 }
 
 function defaultDb() {
-  var profile = normalizeProfile({calories: 2200, proteinPct: 30, carbPct: 40, fatPct: 30});
+  var profile = normalizeProfile({calories: 2000, proteinPct: 35, carbPct: 35, fatPct: 30, objectif: 'perte-gras'});
   var schedule = normalizeSchedule({
     lundi: 'rapide', mardi: 'normal', mercredi: 'normal', jeudi: 'rapide',
     vendredi: 'normal', samedi: 'long', dimanche: 'long'

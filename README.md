@@ -34,6 +34,14 @@ semaine en cours).
 
 ## Fonctionnement
 
+- **Objectif (perte de gras / maintien / prise de muscle)** : dans l'onglet
+  Profil, un calculateur (formule de Mifflin-St Jeor) propose des calories et
+  des macros à partir de vos stats (sexe/âge/poids/taille/activité) et de
+  l'objectif choisi — déficit de 20% et macros plus riches en protéines en
+  perte de gras, pour préserver la masse musculaire. Vous pouvez toujours
+  ajuster calories/macros à la main avant d'enregistrer.
+- En perte de gras, le choix des recettes favorise, parmi celles qui collent
+  au budget calorique du repas, les plus riches en protéines.
 - Le planning se régénère seul chaque nouvelle semaine (lundi), à partir de
   l'emploi du temps et de l'objectif calorique courants.
 - Chaque repas peut être changé individuellement (🔄) sans tout régénérer.
@@ -48,6 +56,7 @@ semaine en cours).
 
 - Pas de restrictions alimentaires/allergies ni de suivi de quantités en stock
   (volontairement simple : liste de courses recalculée chaque semaine).
+- Pas de suivi de poids dans le temps (pas de graphique de progression).
 - Pas de synchro Google Calendar : l'emploi du temps est saisi manuellement par
   jour de la semaine (rapide/normal/batch).
 - Pas de notifications push (à envisager plus tard sur le même modèle que
