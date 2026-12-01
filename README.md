@@ -196,11 +196,19 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   s'ajoutent dans Réglages › Moi (« Je prends aussi ») : recette la plus proche
   du budget, portion normale, et les portions du midi et du soir baissent
   d'autant. Le changement s'applique aussi à la semaine en cours.
-- **En plus** : un petit-déjeuner, une collation ou autre chose pris hors
-  planning se note dans Repas › Aujourd'hui (« ＋ Petit déj, collation… ») :
-  on touche ce qu'on a mangé dans une liste d'aliments courants (une fois par
-  unité), sans connaître les calories ; l'app additionne des valeurs moyennes
-  (`ALIMENTS` dans index.html, « Autre chose » léger/moyen/copieux = 150/300/600). Les portions du jour
-  (déjeuner, dîner) baissent d'autant, au plus jusqu'à ×0,5 ; « Retirer »
-  annule. Fonctionne hors ligne (envoyé plus tard).
+- **Journal du jour** (Repas › Aujourd'hui, façon Yazio) : compteur « kcal
+  mangées / objectif du jour » ; chaque repas du planning se coche « Mangé »
+  (kcal figées à la portion du moment) ou « Pas mangé » (ses ingrédients
+  sortent de la liste) ; « ＋ Ajouter un aliment » dans chaque repas cherche
+  dans une base d'aliments courants (`FOODS`, valeurs moyennes), vos plats, ou
+  les produits Open Food Facts (moteur search.openfoodfacts.org, produits
+  vendus en FR/BE/LU, fiche produit lue si les calories manquent), ou scanne un
+  code-barres (html5-qrcode chargé à la demande). Quantité en portions ou en
+  grammes. Le reste du budget du jour se répartit sur les repas restants
+  (×0,5 à ×1,6). Derniers aliments gardés sur l'appareil. Hors ligne : envoyé plus tard.
+- **Nouveautés à tester** : 34 plats nouveaux (`NOUVEAUTES` dans Code.gs) dans
+  l'esprit des favoris ; chaque semaine 2 déjeuners/dîners (réglable 0-4 dans
+  Réglages › Moi) en sont, tirés selon les ingrédients communs avec les plats
+  aimés. Fiche du plat : 👍 l'ajoute aux plats, 👎 ne le propose plus (et le
+  remplace s'il est encore prévu). Filtre « ✨ À tester » dans Recettes.
 - Les séances de sport n'ajustent pas les calories (historique seulement).

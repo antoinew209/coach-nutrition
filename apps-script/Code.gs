@@ -551,6 +551,7 @@ var FUNCTIONS = {
     ensureWeek(db, false);
     if (JOURS.indexOf(jour) < 0 || !estActif_(db.profile, slotKey)) throw new Error('repas inconnu');
     var day = db.week.plan[jour];
+    oublieStatut_(db, jour, slotKey);
     var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
     day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id, ctx_(db));
     rebuildList_(db);
@@ -567,6 +568,7 @@ var FUNCTIONS = {
     var r = RECIPES.filter(function (x) { return x.id === recipeId; })[0];
     if (!r) throw new Error('recette inconnue');
     if (recipesFor(slot.type).indexOf(r) < 0) throw new Error('cette recette ne se sert pas a ce repas');
+    oublieStatut_(db, jour, slotKey);
     db.week.plan[jour][slotKey] = PLAT_SLOTS.indexOf(slotKey) >= 0
       ? avecPortion_(r, portionPour_(r, targetKcalFor(db.profile, slotKey))) : r;
     rebuildList_(db);
@@ -665,13 +667,36 @@ var FUNCTIONS = {
     saveDb(db);
     return getSnapshot(db);
   },
+  // Journal : repas du planning « mange » (kcal figees a la portion du moment) ou « pas mange »
+  // (son budget revient aux repas restants du jour, ses ingredients sortent de la liste) ; '' annule.
+  setMealStatus: function (jour, slotKey, statut) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    if (JOURS.indexOf(jour) < 0 || !estActif_(db.profile, slotKey)) throw new Error('repas inconnu');
+    if (['mange', 'saute', ''].indexOf(statut) < 0) throw new Error('statut inconnu');
+    var m = db.week.plan[jour][slotKey];
+    if (!db.week.etat) db.week.etat = {};
+    var et = db.week.etat[jour] = db.week.etat[jour] || {};
+    delete et[slotKey];
+    if (statut === 'mange') {
+      if (!m) throw new Error('aucun plat prevu');
+      var f = facteurRepas_(sportFacteurs_(db), db.week.etat, jour, slotKey, m);
+      et[slotKey] = {statut: 'mange', kcal: Math.round(m.kcal * (m.portion || 1) * f), nom: m.nom};
+    } else if (statut === 'saute') {
+      et[slotKey] = {statut: 'saute', kcal: 0};
+    }
+    if (!Object.keys(et).length) delete db.week.etat[jour];
+    rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
   // Petit-dej, collation ou autre pris hors planning : les portions du jour baissent d'autant.
   // L'identifiant vient de l'app (ajout hors ligne puis suppression possible avant l'envoi).
-  addExtra: function (jour, id, type, kcal, label) {
+  addExtra: function (jour, id, type, kcal, label, qte) {
     var db = loadDb();
     ensureWeek(db, false);
     if (JOURS.indexOf(jour) < 0) throw new Error('jour inconnu');
-    var x = normalizeExtra_(id, type, kcal, label);
+    var x = normalizeExtra_(id, type, kcal, label, qte);
     if (!db.week.extras) db.week.extras = {};
     var liste = (db.week.extras[jour] || []).filter(function (y) { return y.id !== x.id; });
     liste.push(x);
@@ -1033,7 +1058,15 @@ function ajouteNouveautes_(plan, schedule, profile, used, ctx, n) {
 }
 
 // Recalcule un repas de la semaine en cours (en evitant les recettes deja ailleurs dans la semaine).
+function oublieStatut_(db, jour, slotKey) {
+  var et = db.week.etat && db.week.etat[jour];
+  if (!et || !et[slotKey]) return;
+  delete et[slotKey];
+  if (!Object.keys(et).length) delete db.week.etat[jour];
+}
+
 function regenSlot_(db, jour, slotKey) {
+  oublieStatut_(db, jour, slotKey);
   var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
   db.week.plan[jour][slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, null, ctx_(db));
 }
@@ -1123,19 +1156,21 @@ function portionsRepas_(n, f, r2, p) {
 }
 
 function rebuildList_(db) {
-  db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes, sportFacteurs_(db), ratio2_(db));
+  db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes, sportFacteurs_(db), ratio2_(db), db.week.etat);
 }
 
 // facteurs[jour] : portions agrandies les jours de sport (dejeuner, diner, collation ; la portion de
 // l'utilisateur seulement, pas celles des autres personnes du repas). r2 : portion de la 2e personne.
-function buildShoppingList(plan, previousList, personnes, facteurs, r2) {
+function buildShoppingList(plan, previousList, personnes, facteurs, r2, etat) {
   var totals = {}; // key "nom|unite" -> {nom, unite, categorie, qte}
   JOURS.forEach(function (jour) {
     MEAL_SLOTS.forEach(function (slot) {
       var recette = plan[jour][slot.key];
       if (!recette) return;
       var n = (personnes && personnes[jour] && personnes[jour][slot.key]) || 1;
-      var f = facteurs && facteurs[jour] && SPORT_SLOTS.indexOf(slot.key) >= 0 ? facteurs[jour].facteur : 1;
+      var st = etat && etat[jour] && etat[jour][slot.key];
+      if (st && st.statut === 'saute') return;
+      var f = facteurRepas_(facteurs, etat, jour, slot.key, recette);
       var portions = portionsRepas_(n, f, r2 || 1, recette.portion);
       recette.ingredients.forEach(function (ing) {
         var key = ing.nom + '|' + ing.unite;
@@ -1200,8 +1235,10 @@ function ensureWeek(db, force) {
     var oldList = force ? null : (db.week && db.week.shoppingList);
     // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
     var sport = (force && db.week && db.week.weekStart === weekStart && db.week.sport) ? db.week.sport : sportFromHabits_(db.sportHabits);
-    var extras = (force && db.week && db.week.weekStart === weekStart && db.week.extras) || {};
-    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, extras: extras, shoppingList: oldList, version: PLAN_VERSION};
+    var meme = force && db.week && db.week.weekStart === weekStart;
+    var extras = (meme && db.week.extras) || {}, etat = (meme && db.week.etat) || {};
+    Object.keys(etat).forEach(function (j) { Object.keys(etat[j]).forEach(function (k) { if (db.week.plan[j] && db.week.plan[j][k]) plan[j][k] = db.week.plan[j][k]; }); });
+    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, extras: extras, etat: etat, shoppingList: oldList, version: PLAN_VERSION};
     rebuildList_(db);
   }
   if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
@@ -1299,36 +1336,62 @@ function sportKcal_(db, e) {
 // (petit-dej, collation... pris hors planning, choix du user 01/12) : la seance agrandit les portions
 // du jour, ce qui a ete mange en plus les reduit d'autant (en entier, quel que soit l'objectif).
 var PORTION_JOUR_MIN = 0.5;
+// Journal (01/12, facon Yazio) : un repas du planning peut etre note « mange » (kcal figees a ce
+// moment-la) ou « pas mange » ; les aliments notes (db.week.extras) comptent en entier. Le budget du
+// jour (repas planifies + sport) moins ce qui est deja mange se repartit sur les repas planifies
+// restants (dejeuner, diner, collation), dans les bornes x0,5-x1,6. Sans journal : 1 + (sport - pris)/base.
 function sportFacteurs_(db) {
   var out = {};
-  var sport = (db.week && db.week.sport) || {}, extras = (db.week && db.week.extras) || {};
+  var sport = (db.week && db.week.sport) || {}, extras = (db.week && db.week.extras) || {}, etats = (db.week && db.week.etat) || {};
   var part = SPORT_PART[db.profile.objectif] || 1;
   JOURS.forEach(function (j) {
     var e = sport[j];
     if (e && (e.statut === 'annule' || !SPORT_TYPES[e.type])) e = null;
     var pris = (extras[j] || []).reduce(function (a, x) { return a + x.kcal; }, 0);
-    if (!e && !pris) return;
-    var base = 0;
-    SPORT_SLOTS.forEach(function (k) { var m = db.week.plan[j] && db.week.plan[j][k]; if (m) base += m.kcal * (m.portion || 1); });
+    var et = etats[j] || {}, marques = Object.keys(et).length;
+    if (!e && !pris && !marques) return;
+    var day = (db.week.plan && db.week.plan[j]) || {};
+    var budget = 0, reste = 0, fixe = 0, mange = 0;
+    Object.keys(day).forEach(function (k) {
+      var m = day[k];
+      if (!m) return;
+      var k0 = m.kcal * (m.portion || 1);
+      budget += k0;
+      var st = et[k];
+      if (st && st.statut === 'mange') mange += st.kcal;
+      else if (st && st.statut === 'saute') return;
+      else if (SPORT_SLOTS.indexOf(k) >= 0) reste += k0;
+      else fixe += k0;
+    });
     var kcal = e ? sportKcal_(db, e) : 0, extra = Math.round(kcal * part);
-    var f = base ? 1 + (extra - pris) / base : 1;
+    var f = reste ? (budget + extra - pris - mange - fixe) / reste : 1;
     f = Math.max(PORTION_JOUR_MIN, Math.min(SPORT_FACTEUR_MAX, Math.round(f * 20) / 20));
-    out[j] = {kcal: kcal, extra: extra, pris: pris, facteur: f};
+    out[j] = {kcal: kcal, extra: extra, pris: pris, mange: mange, budget: Math.round(budget + extra), facteur: f};
   });
   return out;
 }
 
+// Facteur applique a un repas (portion de l'utilisateur), journal compris.
+function facteurRepas_(facteurs, etat, jour, k, m) {
+  var st = etat && etat[jour] && etat[jour][k];
+  if (st && st.statut === 'saute') return 0;
+  if (st && st.statut === 'mange') return m && m.kcal ? st.kcal / (m.kcal * (m.portion || 1)) : 1;
+  return facteurs && facteurs[jour] && SPORT_SLOTS.indexOf(k) >= 0 ? facteurs[jour].facteur : 1;
+}
+
 // « En plus » : ce qu'on a mange hors planning un jour donne. L'app propose une liste d'aliments
 // courants (le user ne connait pas les kcal, 01/12) : elle envoie le total estime + le libelle.
-var EXTRA_TYPES = {'petit-dej': 'Petit déjeuner', collation: 'Collation', autre: 'Autre'};
-function normalizeExtra_(id, type, kcal, label) {
+var EXTRA_TYPES = {'petit-dej': 'Petit déjeuner', dejeuner: 'Déjeuner', diner: 'Dîner', collation: 'Collation', autre: 'Autre'};
+function normalizeExtra_(id, type, kcal, label, qte) {
   if (!/^[\w-]{4,40}$/.test(String(id))) throw new Error('identifiant invalide');
   if (!EXTRA_TYPES[type]) throw new Error('type inconnu');
   kcal = Math.round(Number(kcal));
-  if (!(kcal >= 10 && kcal <= 3000)) throw new Error('calories invalides');
+  if (!(kcal >= 1 && kcal <= 3000)) throw new Error('calories invalides');
   var x = {id: String(id), type: type, kcal: kcal};
   label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (label) x.label = label;
+  qte = String(qte || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (qte) x.qte = qte;
   return x;
 }
 
