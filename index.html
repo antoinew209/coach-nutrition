@@ -65,6 +65,9 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .add-links.sport-ligne{flex-wrap:nowrap;align-items:center;gap:10px;color:var(--muted);font-size:0.88rem;}
+  .sport-ligne span{flex:1;min-width:0;}
+  .sport-ligne .link{flex:none;width:auto;margin:0;font-size:0.88rem;}
   .ia-err{margin:8px 0;padding:8px 10px;border-radius:10px;background:#fdecea;color:var(--danger);font-size:0.85rem;}
   .ask-ai{display:flex;gap:8px;margin:0 0 6px;}
   .ask-ai-btn{flex:1;text-align:center;border:1px solid var(--border);border-radius:10px;padding:9px 4px;font-size:0.86rem;font-weight:600;color:var(--accent);background:#fff;text-decoration:none;}
@@ -674,12 +677,13 @@ function renderToday() {
   }
   title.textContent = 'Aujourd\'hui';
   el.innerHTML = compteurHtml(t.jour) + absChipsHtml(t.weekStart, t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
-    (!estP2() && !(STATE.week.sport || {})[t.jour] ? '<div class="add-links"><button class="link" type="button" id="addSport">＋ Séance de sport</button></div>' : '');
+    sportLigneHtml((STATE.week.sport || {})[t.jour]);
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
   wireRows(el);
   wireJournal(el, t.jour);
   wireAbsChips(el);
+  wireSportToday(el, t.jour);
 
 }
 
@@ -2166,6 +2170,12 @@ function todayJour() {
   return {jour: JOURS[idx], weekStart: localIso(monday)};
 }
 var SPORT_FORM = false;
+function sportLigneHtml(sp) {
+  if (estP2() || (sp && sp.statut === 'prevu')) return ''; // la question du matin est en haut
+  if (sp && sp.statut === 'confirme') return '<div class="add-links sport-ligne"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min</span>' +
+    '<button class="link" type="button" data-sport="annule">Annuler</button></div>';
+  return '<div class="add-links"><button class="link" type="button" id="addSport">＋ Séance de sport</button></div>';
+}
 function renderSportToday() {
   var el = document.getElementById('sportToday');
   var t = todayJour();
@@ -2177,13 +2187,7 @@ function renderSportToday() {
     html += '<h3>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min aujourd\'hui ?</h3>' +
       '<div class="btn-row"><button class="primary" type="button" data-sport="confirme">Oui</button>' +
       '<button class="secondary" type="button" data-sport="annule">Non</button></div>';
-  } else if (sp && sp.statut === 'confirme') {
-    html += '<div class="sport-mini"><span>✓ ' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min</span>' +
-      '<button class="link" type="button" data-sport="annule">Annuler</button></div>';
-  } else if (sp && sp.statut === 'annule') {
-    html += '<div class="sport-mini"><span>Pas de sport aujourd\'hui</span>' +
-      '<button class="link" type="button" data-sport="confirme">Finalement si</button></div>';
-  } else if (SPORT_FORM) {
+  } else if (SPORT_FORM && !(sp && sp.statut !== 'annule')) {
     html += '<h3>Séance aujourd\'hui</h3><div class="habit-row"><select id="sportAddType">' + sportOptionsHtml(null) +
       '</select><input type="number" id="sportAddDuree" min="10" max="300" step="5" value="' + SPORT_PRESETS[0].duree + '"> min</div>' +
       '<div class="btn-row"><button class="primary" type="button" data-sport="ajoute">Ajouter</button>' +
