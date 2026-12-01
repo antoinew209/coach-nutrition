@@ -245,12 +245,12 @@
   /* Ergonomie iPhone (audit 01/12) :
      - champs a 16 px minimum : en dessous, iOS zoome au toucher et l'ecran reste decale ;
      - pas de zoom au double-tap, pas de rebond de toute la page ;
-     - la fiche du bas defile seule (le fond ne bouge plus) et tient compte du clavier. */
+     - la fiche du bas defile seule et tient compte du clavier. Ne pas bloquer le defilement sur
+       <html> : sur iPhone, la barre du bas restait ensuite decollee du bas de l'ecran (01/12). */
   html{-webkit-text-size-adjust:100%;touch-action:manipulation;}
   html, body{overscroll-behavior:none;}
   input:not([type=checkbox]):not([type=radio]), select, textarea{font-size:16px !important;}
   .sheet{overscroll-behavior:contain;max-height:88dvh;}
-  html.sheet-ouverte, html.sheet-ouverte body{overflow:hidden;}
   .sheet-back{overscroll-behavior:contain;}
 </style>
 </head>
@@ -1291,13 +1291,13 @@ var SHEET = null, PICK = null;
 function openSheet(html) {
   document.getElementById('sheetBody').innerHTML = html;
   var s = document.getElementById('sheet');
-  if (!s.classList.contains('show')) { s.classList.add('show'); s.setAttribute('aria-hidden', 'false'); document.documentElement.classList.add('sheet-ouverte'); }
+  if (!s.classList.contains('show')) { s.classList.add('show'); s.setAttribute('aria-hidden', 'false'); document.body.style.overflow = 'hidden'; }
 }
 function closeSheet() {
   SHEET = null;
   stopScan();
   var s = document.getElementById('sheet');
-  s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); document.documentElement.classList.remove('sheet-ouverte');
+  s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); document.body.style.overflow = '';
 }
 document.getElementById('sheetClose').addEventListener('click', closeSheet);
 document.getElementById('sheet').addEventListener('click', function(e){ if (e.target.id === 'sheet') closeSheet(); });
