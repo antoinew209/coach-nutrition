@@ -63,11 +63,11 @@ const backend = `<script>
   function fauxIa(texte){
     var nom = (texte || 'Plat en photo').replace(/^\\s+|\\s+$/g, '');
     return {nom: nom.charAt(0).toUpperCase() + nom.slice(1), elements: [
-      {nom: 'Féculent (pâtes, riz ou pain)', quantite: '200 g cuit', kcal: 310},
-      {nom: 'Viande ou poisson', quantite: '120 g', kcal: 200},
-      {nom: 'Légumes', quantite: '100 g', kcal: 30},
-      {nom: 'Huile ou sauce', quantite: '1 c. à soupe', kcal: 90}],
-      kcal: 630, confiance: 'moyenne', remarque: 'Aperçu : estimation fictive. Dans la vraie app, c\\'est l\\'IA qui décompose votre plat.'};
+      {nom: 'Féculent (pâtes, riz ou pain)', quantite: '200 g cuit', kcal: 310, proteines: 10},
+      {nom: 'Viande ou poisson', quantite: '120 g', kcal: 200, proteines: 30},
+      {nom: 'Légumes', quantite: '100 g', kcal: 30, proteines: 2},
+      {nom: 'Huile ou sauce', quantite: '1 c. à soupe', kcal: 90, proteines: 0}],
+      kcal: 630, proteines: 42, confiance: 'moyenne', remarque: 'Aperçu : estimation fictive. Dans la vraie app, c\\'est l\\'IA qui décompose votre plat.'};
   }
   var UrlFetchApp = {fetch: function(u, o){
     var t = '';

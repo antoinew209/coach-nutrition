@@ -69,6 +69,9 @@
   .add-links.sport-ligne{flex-wrap:nowrap;align-items:center;gap:10px;color:var(--muted);font-size:var(--fs-petit);padding:6px 0 2px;}
   .sport-ligne span{flex:1;min-width:0;}
   .sport-ligne .link{flex:none;width:auto;margin:0;padding:0;font-size:var(--fs-petit);}
+  .cpt-prot{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:var(--fs-petit);color:var(--muted);}
+  .cpt-prot b{color:var(--text);font-size:var(--fs-titre);}
+  .cpt-bar.prot span{background:#3f7fbf;}
   .ia-err{margin:8px 0;padding:8px 10px;border-radius:10px;background:#fdecea;color:var(--danger);font-size:0.85rem;}
   .ask-ai{display:flex;gap:8px;margin:0 0 6px;}
   .ask-ai-btn{flex:1;text-align:center;border:1px solid var(--border);border-radius:10px;padding:9px 4px;font-size:0.86rem;font-weight:600;color:var(--accent);background:#fff;text-decoration:none;}
@@ -712,6 +715,27 @@ function renderToday() {
 // ---------------------------------------------------------------------------
 // Aliments courants : [nom, kcal pour 100 g (ou 100 ml), poids d'une portion en g/ml, nom de la portion].
 // Valeurs moyennes (ordre de grandeur des tables Ciqual), à affiner avec un produit scanné.
+// Protéines pour 100 g des aliments courants (suivi des protéines, 01/12 ; moyennes Ciqual arrondies).
+var PROT100 = {
+  'Pomme': 0.3, 'Banane': 1.1, 'Orange': 0.9, 'Clémentine': 0.8, 'Poire': 0.4, 'Kiwi': 1.1, 'Fraises': 0.7, 'Raisin': 0.6,
+  'Mangue': 0.8, 'Ananas': 0.5, 'Pêche': 0.9, 'Abricot': 0.9, 'Melon': 0.8, 'Pastèque': 0.6, 'Myrtilles': 0.7, 'Compote de pommes': 0.3,
+  'Dattes': 2.5, 'Amandes': 21, 'Noix': 15, 'Noix de cajou': 18, 'Cacahuètes grillées': 26, 'Pistaches': 20,
+  'Baguette': 9, 'Pain complet': 9, 'Pain de mie': 8, 'Croissant': 8, 'Pain au chocolat': 7.5, 'Brioche': 8,
+  'Biscotte': 11, 'Céréales (corn flakes)': 7, 'Muesli': 10, 'Flocons d\'avoine': 13, 'Granola': 9, 'Riz cuit': 2.7,
+  'Pâtes cuites': 5.5, 'Pommes de terre cuites': 2, 'Frites': 3.5, 'Quinoa cuit': 4.4, 'Tortilla (wrap)': 8,
+  'Lait demi-écrémé': 3.3, 'Yaourt nature': 4, 'Yaourt aux fruits': 3.5, 'Skyr': 11, 'Fromage blanc': 7.5, 'Yaourt grec': 6,
+  'Emmental': 28, 'Camembert': 20, 'Comté': 27, 'Mozzarella': 18, 'Chèvre': 18, 'Beurre': 0.7, 'Crème fraîche': 2.5, 'Œuf': 12.5,
+  'Blanc de poulet cuit': 31, 'Steak haché 5 %': 21, 'Steak haché 15 %': 19, 'Jambon blanc': 20, 'Saucisson': 26, 'Saumon cuit': 25,
+  'Thon en boîte': 26, 'Crevettes': 22, 'Pizza': 11, 'Burger (fast-food)': 12, 'Kebab': 10, 'Sandwich jambon-beurre': 11,
+  'Maki / sushi': 5, 'Quiche lorraine': 9, 'Lasagnes': 8, 'Salade composée': 4, 'Soupe de légumes': 1, 'Nem': 8,
+  'Croque-monsieur': 13, 'Hot-dog': 10, 'Tacos': 11, 'Chocolat noir': 7, 'Chocolat au lait': 7, 'Barre chocolatée': 4.5,
+  'Petit-beurre': 7, 'Cookie': 5.5, 'Gâteau': 5, 'Glace': 3.5, 'Bonbons': 3, 'Pâte à tartiner': 6, 'Confiture': 0.4, 'Miel': 0.3,
+  'Sucre': 0, 'Crêpe': 6.5, 'Madeleine': 6, 'Muffin': 5, 'Donut': 5, 'Tiramisu': 5, 'Mousse au chocolat': 5, 'Chips': 6, 'Pop-corn': 10,
+  'Café noir': 0.1, 'Café au lait': 1.7, 'Cappuccino': 2, 'Thé': 0, 'Jus d\'orange': 0.7, 'Soda (cola)': 0, 'Soda zéro': 0,
+  'Bière': 0.4, 'Vin': 0.1, 'Champagne': 0.2, 'Alcool fort': 0, 'Smoothie': 0.7, 'Lait chocolaté': 3.2, 'Protéine en poudre (whey)': 78,
+  'Mayonnaise': 1.5, 'Ketchup': 1.2, 'Huile d\'olive': 0, 'Vinaigrette': 0.5, 'Salade verte': 1.3, 'Tomate': 0.9, 'Carotte': 0.8,
+  'Légumes cuits': 2, 'Avocat': 2, 'Houmous': 7.5
+};
 var FOODS = [
   ['Pomme', 52, 150, '1 pomme'], ['Banane', 90, 120, '1 banane'], ['Orange', 47, 150, '1 orange'], ['Clémentine', 47, 60, '1 clémentine'],
   ['Poire', 55, 160, '1 poire'], ['Kiwi', 61, 75, '1 kiwi'], ['Fraises', 33, 150, '1 bol'], ['Raisin', 70, 125, '1 grappe'],
@@ -750,7 +774,7 @@ var FOODS = [
   ['Mayonnaise', 700, 15, '1 c. à soupe'], ['Ketchup', 110, 15, '1 c. à soupe'], ['Huile d\'olive', 900, 10, '1 c. à soupe'],
   ['Vinaigrette', 450, 15, '1 c. à soupe'], ['Salade verte', 15, 80, '1 bol'], ['Tomate', 18, 120, '1 tomate'], ['Carotte', 36, 100, '1 carotte'],
   ['Légumes cuits', 40, 200, '1 portion'], ['Avocat', 160, 75, '½ avocat'], ['Houmous', 300, 30, '2 c. à soupe']
-].map(function(f){ return {nom: f[0], kcal100: f[1], portionG: f[2], portionNom: f[3], src: 'base'}; });
+].map(function(f){ return {nom: f[0], kcal100: f[1], portionG: f[2], portionNom: f[3], prot100: PROT100[f[0]], src: 'base'}; });
 
 var OFF_FIELDS = 'code,product_name,product_name_fr,brands,nutriments,serving_quantity,serving_size';
 function offFood(p) {
@@ -761,6 +785,7 @@ function offFood(p) {
   if (k == null || !nom) return null;
   var sq = Number(p.serving_quantity);
   return {nom: nom, marque: String(p.brands || '').split(',')[0].trim(), kcal100: Math.round(k), code: p.code,
+    prot100: n.proteins_100g != null && !isNaN(Number(n.proteins_100g)) ? Number(n.proteins_100g) : undefined,
     portionG: sq > 0 ? sq : null, portionNom: sq > 0 ? (p.serving_size || '1 portion') : null, src: 'off'};
 }
 
@@ -785,9 +810,11 @@ function compteJour(jour) {
   budget += sf ? sf.extra : 0;
   if (estP2()) budget = STATE.profile.calories || 0;
   var et = (STATE.week.etat || {})[jour] || {};
-  Object.keys(et).forEach(function(k){ if (et[k].statut === 'mange') mange += et[k].kcal; });
-  (((STATE.week.extras || {})[jour]) || []).forEach(function(x){ mange += x.kcal; });
-  return {budget: Math.round(budget), mange: Math.round(mange)};
+  var prot = 0, inconnu = 0;
+  Object.keys(et).forEach(function(k){ if (et[k].statut === 'mange') { mange += et[k].kcal; prot += et[k].prot || 0; } });
+  (((STATE.week.extras || {})[jour]) || []).forEach(function(x){ mange += x.kcal; if (x.prot != null) prot += x.prot; else inconnu++; });
+  var pf = STATE.profile || {}, cible = pf.calories && pf.proteinPct ? Math.round(pf.calories * pf.proteinPct / 400) : 0;
+  return {budget: Math.round(budget), mange: Math.round(mange), prot: Math.round(prot), protCible: cible, protInconnu: inconnu};
 }
 
 function compteurHtml(jour) {
@@ -795,7 +822,11 @@ function compteurHtml(jour) {
   return '<div class="compteur"><div class="cpt-top"><span><b>' + nb(c.mange) + '</b> kcal mangées</span>' +
     '<span class="' + (reste < 0 ? 'warn' : '') + '">' + (reste >= 0 ? 'reste ' + nb(reste) : nb(-reste) + ' de trop') + '</span></div>' +
     '<div class="cpt-bar"><span style="width:' + pct.toFixed(1) + '%"></span></div>' +
-    '<div class="cpt-sub">Objectif du jour : ' + nb(c.budget) + ' kcal</div></div>';
+    '<div class="cpt-sub">Objectif du jour : ' + nb(c.budget) + ' kcal</div>' +
+    (c.protCible ? '<div class="cpt-prot"><span><b>' + c.prot + ' g</b> de protéines</span><span>objectif ' + c.protCible + ' g</span></div>' +
+      '<div class="cpt-bar prot"><span style="width:' + Math.min(100, c.prot / c.protCible * 100).toFixed(1) + '%"></span></div>' +
+      (c.protInconnu ? '<div class="cpt-sub">' + c.protInconnu + ' aliment' + (c.protInconnu > 1 ? 's' : '') + ' sans protéines connues</div>' : '') : '') +
+    '</div>';
 }
 
 // Repas repliés (demande user 01/12) : dès qu'un repas contient quelque chose (aliment noté, plat
@@ -847,7 +878,8 @@ function wireJournal(el, jour) {
     b.addEventListener('click', function(){
       var k = b.getAttribute('data-k'), st = b.getAttribute('data-st');
       var e = STATE.week.etat = STATE.week.etat || {}, d = e[jour] = e[jour] || {};
-      if (st === 'mange') d[k] = {statut: 'mange', kcal: mealInfo(jour, k).kcal, nom: STATE.week.plan[jour][k].nom}; // optimiste
+      if (st === 'mange') { var mi = mealInfo(jour, k), pl = STATE.week.plan[jour][k]; // optimiste
+        d[k] = {statut: 'mange', kcal: mi.kcal, nom: pl.nom, prot: pl.kcal ? Math.round((pl.proteines || 0) * mi.kcal / pl.kcal) : 0}; }
       else if (st === 'saute') d[k] = {statut: 'saute', kcal: 0};
       else delete d[k];
       render();
@@ -916,6 +948,7 @@ function openSaisieLibre(nom) {
     '<h2>Mon plat</h2>' +
     '<label for="libreNom">Ce que j\'ai mangé</label><input type="text" id="libreNom" maxlength="120" value="' + esc(nom) + '" placeholder="ex. assiette de pâtes aux épinards">' +
     '<label for="libreKcal">Calories (kcal)</label><input type="number" class="ia-kcal" id="libreKcal" min="1" max="3000" step="10" inputmode="numeric">' +
+    '<label for="libreProt">Protéines (g, si vous savez)</label><input type="number" id="libreProt" min="0" max="300" step="1" inputmode="numeric">' +
     (STATE.ia
       ? '<button class="secondary ia-btn" type="button" id="libreIa">✨ Pas sûr ? L\'app estime les kcal pour vous</button>'
       : '<p class="macro-line" style="margin-bottom:6px;">Pas sûr ? Demandez à une IA (la question est déjà écrite), puis revenez taper le total :</p>' +
@@ -949,12 +982,14 @@ function openSaisieLibre(nom) {
     if (!n) { showToast('Indiquez ce que vous avez mangé.'); return; }
     if (!(kcal >= 1 && kcal <= 3000)) { showToast('Indiquez les calories (1 à 3 000).'); return; }
     var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: slot, kcal: kcal, label: n};
-    retiensFood({nom: n, kcalPortion: kcal, src: 'perso'}, 1, 'plat');
+    var pv = document.getElementById('libreProt').value;
+    if (pv !== '' && Number(pv) >= 0 && Number(pv) <= 300) x.prot = Math.round(Number(pv));
+    retiensFood({nom: n, kcalPortion: kcal, protPortion: x.prot, src: 'perso'}, 1, 'plat');
     var ex = STATE.week.extras = STATE.week.extras || {};
     (ex[jour] = ex[jour] || []).push(x);
     closeSheet();
     render();
-    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, ''], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
+    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, '', x.prot], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
       if (result) { STATE = result; render(); }
     }).catch(function(err){ showToast('Erreur : ' + err.message); });
   });
@@ -1004,6 +1039,7 @@ function openIaResultat(r, jour, slot, dataUrl) {
     (r.elements.length ? '<ul class="ing-list">' + r.elements.map(function(x){
       return '<li><span>' + esc(x.nom) + ' <span class="j-q">· ' + esc(x.quantite) + '</span></span><span>' + nb(x.kcal) + ' kcal</span></li>';
     }).join('') + '</ul>' : '') +
+    (r.proteines ? '<p class="macro-line">≈ ' + r.proteines + ' g de protéines</p>' : '') +
     (r.remarque ? '<p class="macro-line">' + esc(r.remarque) + '</p>' : '') +
     '<label for="iaKcal" class="ia-unit">Total en kcal (modifiable)</label><input type="number" class="ia-kcal" id="iaKcal" min="1" max="3000" step="10" inputmode="numeric" value="' + r.kcal + '">' +
     '<div class="btn-col"><button class="primary" type="button" id="iaAdd">Ajouter au ' + slotLabel(slot).toLowerCase() + '</button>' +
@@ -1013,12 +1049,14 @@ function openIaResultat(r, jour, slot, dataUrl) {
     var kcal = Math.round(Number(document.getElementById('iaKcal').value));
     if (!(kcal >= 1 && kcal <= 3000)) { showToast('Indiquez les calories (1 à 3 000).'); return; }
     var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: slot, kcal: kcal, label: r.nom, qte: 'estimé par l\'IA'};
-    retiensFood({nom: r.nom, kcalPortion: kcal, src: 'ia'}, 1, 'plat');
+    // protéines au prorata si le total kcal a été corrigé à la main
+    if (r.proteines != null) x.prot = Math.round(r.kcal ? r.proteines * kcal / r.kcal : r.proteines);
+    retiensFood({nom: r.nom, kcalPortion: kcal, protPortion: x.prot, src: 'ia'}, 1, 'plat');
     var ex = STATE.week.extras = STATE.week.extras || {};
     (ex[jour] = ex[jour] || []).push(x);
     closeSheet();
     render();
-    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, x.qte], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
+    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, x.qte, x.prot], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
       if (result) { STATE = result; render(); }
     }).catch(function(err){ showToast('Erreur : ' + err.message); });
   });
@@ -1051,7 +1089,7 @@ function foodResults(offItems, offMsg) {
     var vus = {};
     base = base.filter(function(f){ var c = cleFood(f); if (vus[c]) return false; vus[c] = true; return true; }).slice(0, 12);
     var plats = (STATE.recipes || []).filter(function(r){ return ok(r.nom) && avis(r) !== 'pas'; }).slice(0, 8).map(function(r){
-      return {nom: r.nom, kcalPortion: r.kcal, id: r.id, src: 'plat'};
+      return {nom: r.nom, kcalPortion: r.kcal, protPortion: r.proteines, id: r.id, src: 'plat'};
     }).filter(function(f){ var c = cleFood(f); if (vus[c]) return false; vus[c] = true; return true; });
     if (base.length || plats.length) h += '<div class="food-list">' + base.concat(plats).map(add).join('') + '</div>';
     if (STATE.ia) h += '<button class="primary ia-btn" type="button" id="iaBtn">✨ Estimer « ' + esc(document.getElementById('foodQ').value.trim()) + ' » avec l\'IA</button>';
@@ -1170,10 +1208,12 @@ function openFoodQty(f) {
   var calc = function(){
     var n = Number(String(document.getElementById('qN').value).replace(',', '.')) || 0, u = document.getElementById('qU').value;
     var k = u === 'plat' ? n * f.kcalPortion : u === 'p' ? n * f.portionG * f.kcal100 / 100 : n * f.kcal100 / 100;
+    var pr = u === 'plat' ? (f.protPortion != null ? n * f.protPortion : null)
+      : f.prot100 != null ? (u === 'p' ? n * f.portionG : n) * f.prot100 / 100 : null;
     var qte = u === 'g' ? fmtNb(n) + ' g' : u === 'p' ? (n === 1 ? f.portionNom : fmtNb(n) + ' × ' + String(f.portionNom).replace(/^1 /, '')) : fmtNb(n) + ' portion' + (n > 1 ? 's' : '');
-    return {n: n, u: u, kcal: Math.round(k), qte: qte};
+    return {n: n, u: u, kcal: Math.round(k), prot: pr == null ? null : Math.round(pr), qte: qte};
   };
-  var maj = function(){ document.getElementById('qK').textContent = nb(calc().kcal) + ' kcal'; };
+  var maj = function(){ var c = calc(); document.getElementById('qK').textContent = nb(c.kcal) + ' kcal' + (c.prot != null ? ' · ' + c.prot + ' g de protéines' : ''); };
   document.getElementById('qN').addEventListener('input', maj);
   document.getElementById('qU').addEventListener('change', function(){
     var u = document.getElementById('qU').value;
@@ -1186,12 +1226,13 @@ function openFoodQty(f) {
     var c = calc();
     if (!(c.kcal >= 1 && c.kcal <= 3000)) { showToast('Quantité à vérifier (1 à 3 000 kcal).'); return; }
     var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: slot, kcal: c.kcal, label: f.nom, qte: c.qte};
+    if (c.prot != null) x.prot = c.prot;
     retiensFood(f, c.n, c.u);
     var ex = STATE.week.extras = STATE.week.extras || {};
     (ex[jour] = ex[jour] || []).push(x); // optimiste : affiché tout de suite, même hors ligne
     closeSheet();
     render();
-    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, x.qte], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
+    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, x.qte, x.prot], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
       if (result) { STATE = result; render(); }
     }).catch(function(err){ showToast('Erreur : ' + err.message); });
   });

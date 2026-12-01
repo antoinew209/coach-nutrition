@@ -770,7 +770,8 @@ var FUNCTIONS = {
       if (!m) throw new Error('aucun plat prevu');
       // la 2e personne mange sa part du plat (ses besoins / ceux du user), sans facteur sport
       var f = estP2_() ? ratio2_(db) : facteurRepas_(sportFacteurs_(db), db.week.etat, jour, slotKey, m);
-      et[slotKey] = {statut: 'mange', kcal: Math.round(m.kcal * (m.portion || 1) * f), nom: m.nom};
+      et[slotKey] = {statut: 'mange', kcal: Math.round(m.kcal * (m.portion || 1) * f), nom: m.nom,
+        prot: Math.round((m.proteines || 0) * (m.portion || 1) * f)};
     } else if (statut === 'saute') {
       et[slotKey] = {statut: 'saute', kcal: 0};
     }
@@ -781,11 +782,11 @@ var FUNCTIONS = {
   },
   // Petit-dej, collation ou autre pris hors planning : les portions du jour baissent d'autant.
   // L'identifiant vient de l'app (ajout hors ligne puis suppression possible avant l'envoi).
-  addExtra: function (jour, id, type, kcal, label, qte) {
+  addExtra: function (jour, id, type, kcal, label, qte, prot) {
     var db = loadDb();
     ensureWeek(db, false);
     if (JOURS.indexOf(jour) < 0) throw new Error('jour inconnu');
-    var x = normalizeExtra_(id, type, kcal, label, qte);
+    var x = normalizeExtra_(id, type, kcal, label, qte, prot);
     var cle = cleJ_('extras');
     if (!db.week[cle]) db.week[cle] = {};
     var liste = (db.week[cle][jour] || []).filter(function (y) { return y.id !== x.id; });
@@ -1558,7 +1559,7 @@ function facteurRepas_(facteurs, etat, jour, k, m) {
 // « En plus » : ce qu'on a mange hors planning un jour donne. L'app propose une liste d'aliments
 // courants (le user ne connait pas les kcal, 01/12) : elle envoie le total estime + le libelle.
 var EXTRA_TYPES = {'petit-dej': 'Petit déjeuner', dejeuner: 'Déjeuner', diner: 'Dîner', collation: 'Collation', autre: 'Autre'};
-function normalizeExtra_(id, type, kcal, label, qte) {
+function normalizeExtra_(id, type, kcal, label, qte, prot) {
   if (!/^[\w-]{4,40}$/.test(String(id))) throw new Error('identifiant invalide');
   if (!EXTRA_TYPES[type]) throw new Error('type inconnu');
   kcal = Math.round(Number(kcal));
@@ -1568,6 +1569,8 @@ function normalizeExtra_(id, type, kcal, label, qte) {
   if (label) x.label = label;
   qte = String(qte || '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (qte) x.qte = qte;
+  var pr = prot === '' || prot == null ? NaN : Math.round(Number(prot));
+  if (pr >= 0 && pr <= 300) x.prot = pr; // grammes de proteines (suivi 01/12)
   return x;
 }
 
@@ -1676,18 +1679,20 @@ var IA_SCHEMA = {
       properties: {
         nom: {type: 'string'},
         quantite: {type: 'string', description: 'Quantite estimee, ex. 250 g, 1 c. a soupe, 2 tranches'},
-        kcal: {type: 'integer'}
+        kcal: {type: 'integer'},
+        proteines: {type: 'integer', description: 'Grammes de proteines'}
       },
-      required: ['nom', 'quantite', 'kcal'], additionalProperties: false
+      required: ['nom', 'quantite', 'kcal', 'proteines'], additionalProperties: false
     }},
     kcal: {type: 'integer', description: 'Total des kcal'},
+    proteines: {type: 'integer', description: 'Total des grammes de proteines'},
     confiance: {type: 'string', enum: ['bonne', 'moyenne', 'faible']},
     remarque: {type: 'string', description: 'Une phrase : hypothese principale ou ce qui ferait varier le total'}
   },
-  required: ['nom', 'elements', 'kcal', 'confiance', 'remarque'], additionalProperties: false
+  required: ['nom', 'elements', 'kcal', 'proteines', 'confiance', 'remarque'], additionalProperties: false
 };
 var IA_SYSTEME = 'Tu estimes les calories d\'un repas que l\'utilisateur a mange, a partir de sa description et/ou ' +
-  'd\'une photo. Decompose le repas en elements avec une quantite estimee et leurs kcal. Sur une photo, estime ' +
+  'd\'une photo. Decompose le repas en elements avec une quantite estimee, leurs kcal et leurs grammes de proteines. Sur une photo, estime ' +
   'les portions d\'apres la taille de l\'assiette et des couverts. Compte les matieres grasses de cuisson, ' +
   'sauces et accompagnements probables, meme non cites, en le signalant dans la remarque. Si la quantite n\'est ' +
   'pas precisee, prends une portion adulte habituelle. Le total kcal est la somme des elements. Reponds en ' +
@@ -1827,13 +1832,16 @@ function appelClaude_(cle, texte, imageB64, mediaType) {
 function nettoieEstimation_(r, texte, restant) {
   r = r || {};
   var elements = (r.elements || []).slice(0, 20).map(function (x) {
-    return {nom: String(x.nom || '').slice(0, 80), quantite: String(x.quantite || '').slice(0, 40), kcal: Math.max(0, Math.round(Number(x.kcal) || 0))};
+    return {nom: String(x.nom || '').slice(0, 80), quantite: String(x.quantite || '').slice(0, 40), kcal: Math.max(0, Math.round(Number(x.kcal) || 0)),
+      proteines: Math.max(0, Math.round(Number(x.proteines) || 0))};
   });
   var somme = elements.reduce(function (a, x) { return a + x.kcal; }, 0);
+  var sommeP = elements.reduce(function (a, x) { return a + x.proteines; }, 0);
   return {
     nom: String(r.nom || texte || 'Plat').slice(0, 80),
     elements: elements,
     kcal: Math.min(5000, somme || Math.max(0, Math.round(Number(r.kcal) || 0))),
+    proteines: Math.min(300, sommeP || Math.max(0, Math.round(Number(r.proteines) || 0))),
     confiance: ['bonne', 'moyenne', 'faible'].indexOf(r.confiance) >= 0 ? r.confiance : 'moyenne',
     remarque: String(r.remarque || '').slice(0, 240),
     restant: restant
