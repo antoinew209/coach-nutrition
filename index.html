@@ -65,6 +65,12 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .row-off .row-name{color:var(--muted);font-weight:400;}
+  .day-head .day-abs{margin-left:auto;padding:0;font-size:0.75rem;color:var(--muted);}
+  .day-head .tag + .day-abs{margin-left:10px;}
+  .courses-head{display:block;}
+  .courses-head label{display:block;font-size:0.8rem;color:var(--muted);margin:0 0 4px;}
+  .courses-head select{margin:0 0 8px;}
   .courses-head{display:flex;justify-content:space-between;align-items:baseline;color:var(--text);font-size:0.92rem;margin-bottom:2px;}
   .courses-head button.link{padding:0;font-size:0.82rem;}
   .courses-faites{background:var(--accent-light);color:var(--accent);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:0.82rem;}
@@ -90,7 +96,6 @@
   .j-head b{color:var(--text);font-weight:600;}
   .j-empty{display:flex;justify-content:space-between;align-items:center;font-size:0.85rem;color:var(--muted);padding:8px 0;}
   .j-empty button.link, .j-add{padding:4px 0;font-size:0.85rem;}
-  .j-skip .row-name{text-decoration:line-through;color:var(--muted);}
   .j-slot .row-tap .slot{display:none;}
   .j-st{display:flex;gap:8px;margin:2px 0 6px;}
   .j-st button{flex:1;border:1px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:7px 6px;font-size:0.82rem;cursor:pointer;margin:0;}
@@ -625,6 +630,10 @@ function mealInfo(jour, slotKey) {
     portionsTotal: total};
 }
 function mealRow(jour, slotKey) {
+  if (absent(STATE.week.weekStart, jour, slotKey)) {
+    return '<div class="row-tap row-off" data-open="' + jour + '|' + slotKey + '"><span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
+      '<div class="row-main"><div class="row-name">🚪 Pas à la maison</div></div><span class="chev">›</span></div>';
+  }
   var mi = mealInfo(jour, slotKey), sub = [];
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
@@ -767,10 +776,15 @@ function slotJournalHtml(jour, k) {
   var et = etatRepas(jour, k), kc = logs.reduce(function(a, x){ return a + x.kcal; }, 0) + (et && et.statut === 'mange' ? et.kcal : 0);
   var h = '<div class="j-slot"><div class="j-head"><b>' + label + '</b>' + (kc ? '<span>' + nb(kc) + ' kcal</span>' : '') + '</div>';
   if (actif && STATE.week.plan[jour] && STATE.week.plan[jour][k]) {
-    h += '<div class="' + (et && et.statut === 'saute' ? 'j-skip' : '') + '">' + mealRow(jour, k) + '</div>';
-    if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button><button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button></div>';
-    else h += '<div class="j-st-done">' + (et.statut === 'mange' ? '✓ Mangé · ' + nb(et.kcal) + ' kcal' : 'Pas mangé') +
-      ' · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
+    if (absent(STATE.week.weekStart, jour, k)) {
+      h += '<div class="j-st-done">🚪 Pas à la maison · <button class="link" type="button" data-abs-k="' + k + '">Annuler</button></div>';
+    } else if (et && et.statut === 'saute') {
+      h += '<div class="j-st-done">Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
+    } else {
+      h += mealRow(jour, k);
+      if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button><button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button></div>';
+      else h += '<div class="j-st-done">✓ Mangé · ' + nb(et.kcal) + ' kcal · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
+    }
   }
   h += logs.map(function(x){
     return '<div class="extra-line"><span>' + esc(x.label || (EXTRA_LABEL[x.type] || 'En plus')) + (x.qte ? ' <span class="j-q">· ' + esc(x.qte) + '</span>' : '') + '</span>' +
@@ -796,6 +810,9 @@ function wireJournal(el, jour) {
   });
   el.querySelectorAll('[data-add]').forEach(function(b){
     b.addEventListener('click', function(){ openFoodSearch(jour, b.getAttribute('data-add')); });
+  });
+  el.querySelectorAll('[data-abs-k]').forEach(function(b){
+    b.addEventListener('click', function(){ basculeAbsence(STATE.week.weekStart, jour, b.getAttribute('data-abs-k')); });
   });
   el.querySelectorAll('[data-rm-extra]').forEach(function(b){
     b.addEventListener('click', function(){
@@ -996,24 +1013,45 @@ var PLANNING_TOUT = false;
 function renderPlanning() {
   var el = document.getElementById('planningList');
   if (!STATE.week) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
-  var t = todayJour(), idxToday = t.weekStart === STATE.week.weekStart ? JOURS.indexOf(t.jour) : -1;
-  var sport = STATE.week.sport || {}, facteurs = STATE.sportFacteurs || {};
-  var tous = JOURS.filter(function(j, i){ return i > idxToday; });
-  if (!tous.length) { el.innerHTML = '<p class="macro-line" style="margin:0 0 12px 2px;">Les repas de la semaine prochaine arrivent lundi matin.</p>'; return; }
+  var t = todayJour(), w = STATE.week, sv = STATE.suivante, idxToday = t.weekStart === w.weekStart ? JOURS.indexOf(t.jour) : -1;
+  var sport = w.sport || {};
+  var tous = JOURS.filter(function(j, i){ return i > idxToday; }).map(function(j){ return {w: 'cur', j: j, ws: w.weekStart}; });
+  if (sv) tous = tous.concat(JOURS.map(function(j){ return {w: 'next', j: j, ws: sv.weekStart}; }));
+  if (!tous.length) { el.innerHTML = '<p class="macro-line" style="margin:0 0 12px 2px;">Le planning de la semaine prochaine arrive vendredi.</p>'; return; }
   var jours = PLANNING_TOUT ? tous : tous.slice(0, JOURS_COURSES - 1);
   var suite = tous.length - jours.length;
-  el.innerHTML = jours.map(function(jour){ var i = JOURS.indexOf(jour);
-    var temps = STATE.week.schedule[jour], sp = sport[jour], f = facteurs[jour];
+  var demain = isoDe(t.weekStart, t.jour); demain = new Date(Date.parse(demain + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  el.innerHTML = jours.map(function(e){
+    var iso = isoDe(e.ws, e.j), sp = e.w === 'cur' ? sport[e.j] : null;
     var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
-    return '<div class="card day-card' + (i === idxToday ? ' today' : '') + (idxToday >= 0 && i < idxToday ? ' past' : '') + '" id="day-' + jour + '">' +
-      '<div class="day-head"><b>' + (i === idxToday + 1 && idxToday >= 0 ? 'Demain' : JOUR_LABEL[jour]) + '</b>' + tag + '</div>' +
-      slotsActifs().map(function(s){ return mealRow(jour, s.key); }).join('') + '</div>';
+    var tousAbs = slotsActifs().every(function(s){ return absences(iso).indexOf(s.key) >= 0; });
+    var titre = iso === demain ? 'Demain' : e.w === 'next' ? dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); }) : JOUR_LABEL[e.j];
+    return '<div class="card day-card" id="day-' + e.w + '-' + e.j + '">' +
+      '<div class="day-head"><b>' + titre + '</b>' + tag +
+      '<button class="link day-abs" type="button" data-abs-day="' + e.ws + '|' + e.j + '">' + (tousAbs ? '↩ À la maison' : '🚪 Pas à la maison') + '</button></div>' +
+      slotsActifs().map(function(s){ return e.w === 'cur' ? mealRow(e.j, s.key) : rowSuivante(e.j, s.key); }).join('') + '</div>';
   }).join('');
   if (suite > 0 || PLANNING_TOUT) el.innerHTML += '<button class="link" type="button" id="planningTout" style="margin:0 0 10px 2px;">' +
-    (PLANNING_TOUT ? '▴ Moins de jours' : '▾ Voir la suite de la semaine (' + suite + ' jour' + (suite > 1 ? 's' : '') + ')') + '</button>';
+    (PLANNING_TOUT ? '▴ Moins de jours' : '▾ Voir la suite (' + suite + ' jour' + (suite > 1 ? 's' : '') + ')') + '</button>';
   var pt = document.getElementById('planningTout');
   if (pt) pt.addEventListener('click', function(){ PLANNING_TOUT = !PLANNING_TOUT; renderPlanning(); });
+  el.querySelectorAll('[data-abs-day]').forEach(function(b){
+    b.addEventListener('click', function(){ var p = b.getAttribute('data-abs-day').split('|'); basculeJourAbsent(p[0], p[1]); });
+  });
+  el.querySelectorAll('[data-rec-next]').forEach(function(r){
+    r.addEventListener('click', function(){ openRecipe(r.getAttribute('data-rec-next')); });
+  });
   wireRows(el);
+}
+// Repas de la semaine suivante (préparée dès le vendredi) : en lecture, la fiche montre la recette.
+function rowSuivante(jour, k) {
+  var sv = STATE.suivante, m = sv.plan[jour] && sv.plan[jour][k];
+  if (absent(sv.weekStart, jour, k)) return '<div class="row-tap row-off"><span class="slot">' + SLOT_COURT[k] + '</span><div class="row-main"><div class="row-name">🚪 Pas à la maison</div></div></div>';
+  if (!m) return '';
+  var n = (sv.personnes && sv.personnes[jour] && sv.personnes[jour][k]) || 1;
+  return '<div class="row-tap" data-rec-next="' + m.id + '"><span class="slot">' + SLOT_COURT[k] + '</span>' +
+    '<div class="row-main"><div class="row-name">' + esc(m.nom) + (n >= 2 ? ' <span class="duo">👥</span>' : '') + '</div>' +
+    (aTester(m) ? '<div class="row-sub"><span class="new-tag">✨ Nouveau à tester</span></div>' : '') + '</div><span class="chev">›</span></div>';
 }
 
 // ---------------------------------------------------------------------------
@@ -1085,8 +1123,13 @@ function openMeal(jour, slot, refresh) {
     h += etapesHtml(m.id);
     h += avisHtml(m);
   }
-  h += '<div class="btn-col"><button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>' +
-    '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>';
+  var abs = absent(STATE.week.weekStart, jour, slot);
+  if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🚪 Pas à la maison</h2>' +
+    '<p class="macro-line">Rien à préparer : ce repas n\'est pas sur la liste de courses.</p>';
+  h += '<div class="btn-col"><button class="' + (abs ? 'primary' : 'secondary') + '" type="button" data-act="absent">' + (abs ? '↩ Finalement à la maison' : '🚪 Pas à la maison pour ce repas') + '</button>' +
+    (abs ? '</div>' : '') +
+    (abs ? '' : '<button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>') +
+    (abs ? '' : '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>');
   var body = document.getElementById('sheetBody'), top = refresh ? document.querySelector('.sheet').scrollTop : 0;
   openSheet(h);
   if (refresh) document.querySelector('.sheet').scrollTop = top;
@@ -1105,6 +1148,11 @@ function openMeal(jour, slot, refresh) {
       }).catch(function(err){ showToast('Erreur : ' + err.message); });
     });
   });
+  body.querySelector('[data-act="absent"]').addEventListener('click', function(){
+    basculeAbsence(STATE.week.weekStart, jour, slot);
+    openMeal(jour, slot, true);
+  });
+  if (abs) return;
   body.querySelector('[data-act="random"]').addEventListener('click', function(e){
     e.target.disabled = true; e.target.textContent = 'Recherche…';
     run('regenerateMeal', [jour, slot], {queueable:false}).then(function(result){
@@ -1401,25 +1449,70 @@ document.querySelectorAll('#recFilters button').forEach(function(b){
 // ---------------------------------------------------------------------------
 // Courses : à acheter d'abord (par rayon), puis ce qui est déjà en stock / acheté
 // ---------------------------------------------------------------------------
-var SHOW_STOCK = false, COURSES_SEMAINE = false;
+var SHOW_STOCK = false, COURSES_FIN = null;
 var JOURS_COURSES = 3; // le user fait les courses en moyenne tous les 3 jours (01/12)
-var JOUR_COURT = {lundi:'lun.', mardi:'mar.', mercredi:'mer.', jeudi:'jeu.', vendredi:'ven.', samedi:'sam.', dimanche:'dim.'};
-// Jours couverts par les prochaines courses : à partir d'aujourd'hui, ou du lendemain des
-// dernières « Courses faites », pour 3 jours (dans la semaine en cours).
-function joursCourses() {
-  var t = todayJour(), i0 = t.weekStart === STATE.week.weekStart ? JOURS.indexOf(t.jour) : 0;
-  var c = STATE.week.courses;
-  if (c && c.jusqua) i0 = Math.max(i0, JOURS.indexOf(c.jusqua) + 1);
-  return JOURS.slice(i0, COURSES_SEMAINE ? 7 : i0 + JOURS_COURSES);
+// --- dates ---
+function isoDe(weekStart, jour) {
+  var d = new Date(weekStart + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + JOURS.indexOf(jour));
+  return d.toISOString().slice(0, 10);
 }
-// Même calcul que la liste du serveur (buildShoppingList), limité à quelques jours.
-function listeJours(jours) {
-  var t = {}, r2 = STATE.ratio2 || 1, fac = STATE.sportFacteurs || {}, etat = estP2() ? {} : (STATE.week.etat || {});
-  jours.forEach(function(j){
+function dateCourte(iso) { return new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', timeZone: 'UTC'}); }
+function dateLongue(iso) { return new Date(iso + 'T12:00:00Z').toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC'}); }
+// --- absences (pas à la maison), par date, pour tout le foyer ---
+function absences(iso) { return ((STATE.absences || {})[iso]) || []; }
+function absent(weekStart, jour, k) { return absences(isoDe(weekStart, jour)).indexOf(k) >= 0; }
+function setAbsence(iso, slots) {
+  STATE.absences = STATE.absences || {};
+  if (slots.length) STATE.absences[iso] = slots; else delete STATE.absences[iso]; // optimiste
+  render();
+  run('setAbsence', [iso, slots], {queueable:true, queueKey:'abs:' + iso}).then(function(r){ if (r) { STATE = r; render(); } })
+    .catch(function(err){ showToast('Erreur : ' + err.message); });
+}
+function basculeAbsence(weekStart, jour, k) {
+  var iso = isoDe(weekStart, jour), a = absences(iso).slice(), i = a.indexOf(k);
+  if (i >= 0) a.splice(i, 1); else a.push(k);
+  setAbsence(iso, a);
+}
+function basculeJourAbsent(weekStart, jour) {
+  var iso = isoDe(weekStart, jour), tous = slotsActifs().map(function(s){ return s.key; });
+  var dejà = tous.every(function(k){ return absences(iso).indexOf(k) >= 0; });
+  setAbsence(iso, dejà ? [] : tous);
+}
+
+// Jours que les prochaines courses peuvent couvrir : à partir d'aujourd'hui (ou du lendemain des
+// dernières « Courses faites »), jusqu'à la fin de la semaine, puis la semaine suivante si elle
+// est déjà préparée (dès le vendredi).
+function joursPossibles() {
+  var t = todayJour(), out = [], w = STATE.week, sv = STATE.suivante;
+  var i0 = t.weekStart === w.weekStart ? JOURS.indexOf(t.jour) : 0;
+  if (w.courses && w.courses.jusqua) i0 = Math.max(i0, JOURS.indexOf(w.courses.jusqua) + 1);
+  JOURS.slice(i0).forEach(function(j){ out.push({w: 'cur', j: j, iso: isoDe(w.weekStart, j)}); });
+  if (sv) {
+    var n0 = sv.courses && sv.courses.jusqua ? JOURS.indexOf(sv.courses.jusqua) + 1 : 0;
+    JOURS.slice(n0).forEach(function(j){ out.push({w: 'next', j: j, iso: isoDe(sv.weekStart, j)}); });
+  }
+  return out;
+}
+function joursCourses() {
+  var possibles = joursPossibles();
+  var fin = possibles.map(function(e){ return e.iso; }).indexOf(COURSES_FIN);
+  if (fin < 0) fin = Math.min(JOURS_COURSES, possibles.length) - 1;
+  return {possibles: possibles, jours: possibles.slice(0, fin + 1)};
+}
+// Même calcul que la liste du serveur (buildShoppingList), limité aux jours choisis.
+function listeJours(entrees) {
+  var t = {}, r2 = STATE.ratio2 || 1;
+  entrees.forEach(function(e){
+    var wk = e.w === 'next' ? STATE.suivante : STATE.week;
+    var fac = (e.w === 'next' ? STATE.facteursSuivante : STATE.sportFacteurs) || {};
+    var etat = e.w === 'next' || estP2() ? {} : (wk.etat || {});
+    var j = e.j;
     SLOTS.forEach(function(s){
-      var r = STATE.week.plan[j] && STATE.week.plan[j][s.key];
+      var r = wk.plan[j] && wk.plan[j][s.key];
       if (!r) return;
-      var n = (STATE.week.personnes && STATE.week.personnes[j] && STATE.week.personnes[j][s.key]) || 1;
+      if (absences(e.iso).indexOf(s.key) >= 0) return;
+      var n = (wk.personnes && wk.personnes[j] && wk.personnes[j][s.key]) || 1;
       var et = etat[j] && etat[j][s.key];
       if (et && et.statut === 'saute') return;
       var f = fac[j] && SPORT_SLOTS.indexOf(s.key) >= 0 ? fac[j].facteur : 1;
@@ -1439,20 +1532,24 @@ function renderCourses() {
   var el = document.getElementById('coursesList');
   var summary = document.getElementById('coursesSummary');
   if (!STATE.week || !STATE.week.shoppingList) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
-  var jours = joursCourses(), c = STATE.week.courses;
+  var jc = joursCourses(), jours = jc.jours, c = STATE.week.courses, cs = STATE.suivante && STATE.suivante.courses;
   var list = {items: listeJours(jours), checked: STATE.week.shoppingList.checked || {}};
   var aAcheter = list.items.filter(function(it){ return !list.checked[it.key]; });
   var enStock = list.items.filter(function(it){ return list.checked[it.key]; });
-  var annule = c && c.jusqua ? '<div class="courses-faites">Courses faites jusqu\'à ' + JOUR_LABEL[c.jusqua].toLowerCase() +
+  var jusq = cs && cs.jusqua ? dateLongue(isoDe(STATE.suivante.weekStart, cs.jusqua)) : c && c.jusqua ? dateLongue(isoDe(STATE.week.weekStart, c.jusqua)) : '';
+  var annule = jusq ? '<div class="courses-faites">Courses faites jusqu\'au ' + jusq +
     ' · <button class="link" type="button" id="coursesAnnule">Annuler</button></div>' : '';
   if (!jours.length) {
     summary.innerHTML = annule;
-    el.innerHTML = '<p class="empty">Les courses de la semaine sont faites. La liste suivante arrive lundi avec le nouveau planning.</p>';
+    el.innerHTML = '<p class="empty">Les courses sont faites pour tous les repas prévus. La suite arrive vendredi avec le planning de la semaine prochaine.</p>';
     wireCoursesFaites();
     return;
   }
-  summary.innerHTML = annule + '<div class="courses-head"><b>Pour ' + (COURSES_SEMAINE ? 'la fin de la semaine' : jours.map(function(j){ return JOUR_COURT[j]; }).join(', ')) + '</b>' +
-    '<button class="link" type="button" id="coursesHorizon">' + (COURSES_SEMAINE ? JOURS_COURSES + ' prochains jours' : 'Toute la semaine') + '</button></div>' +
+  var dernier = jours[jours.length - 1];
+  summary.innerHTML = annule + '<div class="courses-head"><label for="coursesFin">Faire les courses jusqu\'au</label>' +
+    '<select id="coursesFin">' + jc.possibles.map(function(e){
+      return '<option value="' + e.iso + '"' + (e.iso === dernier.iso ? ' selected' : '') + '>' + dateLongue(e.iso) + '</option>';
+    }).join('') + '</select></div>' +
     '<div>' + (aAcheter.length ? aAcheter.length + ' article' + (aAcheter.length > 1 ? 's' : '') + ' à acheter' : 'Tout est acheté ✓') + '</div>';
   var row = function(it, checked){
     return '<label class="item-row' + (checked ? ' checked' : '') + '">' +
@@ -1468,9 +1565,9 @@ function renderCourses() {
     html += '<button type="button" class="secondary stock-toggle" id="stockToggle">' + (SHOW_STOCK ? '▾' : '▸') + ' Déjà en stock ou acheté (' + enStock.length + ')</button>';
     if (SHOW_STOCK) html += '<div class="cat-group">' + enStock.map(function(it){ return row(it, true); }).join('') + '</div>';
   }
-  if (list.items.length) html += '<button class="primary courses-ok" type="button" id="coursesOk">✓ Courses faites (repas jusqu\'à ' + JOUR_LABEL[jours[jours.length - 1]].toLowerCase() + ')</button>';
-  el.innerHTML = list.items.length ? html : '<p class="empty">Aucune recette planifiée.</p>';
-  wireCoursesFaites(jours[jours.length - 1]);
+  if (list.items.length) html += '<button class="primary courses-ok" type="button" id="coursesOk">✓ Courses faites</button>';
+  el.innerHTML = list.items.length ? html : '<p class="empty">Rien à acheter pour ces jours-là.</p>';
+  wireCoursesFaites(dernier);
   var tg = document.getElementById('stockToggle');
   if (tg) tg.addEventListener('click', function(){ SHOW_STOCK = !SHOW_STOCK; renderCourses(); });
   el.querySelectorAll('[data-item-key]').forEach(function(cb){
@@ -1489,22 +1586,25 @@ function renderCourses() {
 function wireCoursesFaites(dernier) {
   var maj = function(r){ if (r) { STATE = r; render(); } };
   var err = function(e){ showToast('Erreur : ' + e.message); };
-  var hz = document.getElementById('coursesHorizon');
-  if (hz) hz.addEventListener('click', function(){ COURSES_SEMAINE = !COURSES_SEMAINE; renderCourses(); });
+  var fin = document.getElementById('coursesFin');
+  if (fin) fin.addEventListener('change', function(){ COURSES_FIN = fin.value; renderCourses(); });
   var ok = document.getElementById('coursesOk');
   if (ok) ok.addEventListener('click', function(){
-    STATE.week.courses = {jusqua: dernier, avant: STATE.week.shoppingList.checked}; // optimiste
+    var next = dernier.w === 'next';
+    STATE.week.courses = {jusqua: next ? 'dimanche' : dernier.j, avant: STATE.week.shoppingList.checked}; // optimiste
     STATE.week.shoppingList.checked = {};
-    COURSES_SEMAINE = false;
+    if (next && STATE.suivante) STATE.suivante.courses = {jusqua: dernier.j};
+    COURSES_FIN = null;
     renderCourses(); window.scrollTo(0, 0);
-    showToast('Courses notées. Prochaine liste : à partir de ' + (JOURS[JOURS.indexOf(dernier) + 1] ? JOUR_LABEL[JOURS[JOURS.indexOf(dernier) + 1]].toLowerCase() : 'lundi') + '.');
-    run('coursesFaites', [dernier], {queueable:true, queueKey:'coursesFaites'}).then(maj).catch(err);
+    showToast('Courses notées jusqu\'au ' + dateLongue(dernier.iso) + '.');
+    run('coursesFaites', [dernier.j, next], {queueable:true, queueKey:'coursesFaites'}).then(maj).catch(err);
   });
   var an = document.getElementById('coursesAnnule');
   if (an) an.addEventListener('click', function(){
     var c = STATE.week.courses || {};
     STATE.week.shoppingList.checked = c.avant || {};
     delete STATE.week.courses;
+    if (STATE.suivante) delete STATE.suivante.courses;
     renderCourses();
     run('coursesFaites', [''], {queueable:true, queueKey:'coursesFaites'}).then(maj).catch(err);
   });

@@ -206,12 +206,19 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   code-barres (html5-qrcode chargé à la demande). Quantité en portions ou en
   grammes. Le reste du budget du jour se répartit sur les repas restants
   (×0,5 à ×1,6). Derniers aliments gardés sur l'appareil. Hors ligne : envoyé plus tard.
-- **Courses tous les 3 jours** : l'onglet Courses liste seulement les repas des
-  3 prochains jours (à partir d'aujourd'hui, ou du lendemain des dernières
-  courses ; lien « Toute la semaine »). « ✓ Courses faites » (`coursesFaites`,
-  `week.courses.jusqua`) décoche tout et fait avancer la liste ; « Annuler »
-  restaure. Même calcul que `buildShoppingList`, fait dans l'app (`listeJours`).
-  Repas : aujourd'hui + 2 jours affichés, la suite de la semaine repliée.
+- **Courses** : « Faire les courses jusqu'au [jour] » (3 jours par défaut,
+  à partir d'aujourd'hui ou du lendemain des dernières courses). « ✓ Courses
+  faites » (`coursesFaites(jour, semaineSuivante)`) décoche tout et fait avancer
+  la liste ; « Annuler » restaure. Calcul dans l'app (`listeJours`), identique à
+  `buildShoppingList`. Repas : aujourd'hui + 2 jours, la suite repliée.
+- **Semaine suivante préparée à l'avance** (`db.nextWeek`, `preparerSuivante_`) :
+  dès le vendredi, ou dès que les courses atteignent le vendredi ; reprise telle
+  quelle le lundi (les courses du samedi couvrent lundi). Refaite si profil,
+  restrictions, repas à deux ou avis 👎 changent, sauf si déjà achetée.
+- **Pas à la maison** (`setAbsence(date, repas)`, `db.absences` par date, tout
+  le foyer) : lien sur chaque jour du planning ou dans la fiche d'un repas. Le
+  repas n'est plus à préparer : ses ingrédients sortent de la liste ; il compte
+  comme mangé au budget prévu (sauf aliments notés au journal dans ce repas).
 - **Foyer (2e personne)** : Réglages › Repas à deux › « Créer le lien de … »
   crée une 2e clé (propriété `API_KEY_2`, `inviter` / `revoquer`). Avec ce lien,
   elle partage planning, recettes, avis, restrictions et liste de courses, mais a

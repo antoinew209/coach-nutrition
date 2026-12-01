@@ -534,12 +534,14 @@ var FUNCTIONS = {
       db.partage = normalizePartage({habitudes: pa.habitudes, profil2: {prenom: ancien.prenom, objectif: profile && profile.objectif,
         sexe: st.sexe, age: st.age, poids: st.poids, taille: st.taille, activite: st.activite}});
       ensureWeek(db, false);
+      oublieSuivante_(db);
       rebuildList_(db); // sa portion change avec ses besoins
       saveDb(db);
       return getSnapshot(db);
     }
     db.profile = normalizeProfile(profile);
     ensureWeek(db, false);
+    oublieSuivante_(db);
     ajusteRepas_(db);
     rebuildList_(db); // la portion de la 2e personne est relative a vos calories
     saveDb(db);
@@ -551,6 +553,7 @@ var FUNCTIONS = {
     var db = loadDb();
     db.partage = normalizePartage(p);
     ensureWeek(db, false);
+    oublieSuivante_(db);
     var idx = todayIndex_(), def = defaultPersonnes(db);
     JOURS.forEach(function (j, i) { if (i >= idx) db.week.personnes[j] = def[j]; });
     rebuildList_(db);
@@ -599,18 +602,45 @@ var FUNCTIONS = {
     return getSnapshot(db);
   },
   // Courses tous les ~3 jours (01/12) : « Courses faites » couvre les repas jusqu'au jour donne ;
-  // la liste suivante repart du lendemain, cases decochees. '' annule.
-  coursesFaites: function (jusqua) {
+  // la liste suivante repart du lendemain, cases decochees. prochaine = true : jusqu'a ce jour de la
+  // semaine suivante (courses du samedi qui couvrent lundi). '' annule.
+  coursesFaites: function (jusqua, prochaine) {
     var db = loadDb();
     ensureWeek(db, false);
     if (jusqua && JOURS.indexOf(jusqua) < 0) throw new Error('jour inconnu');
+    var at = new Date().toISOString();
     if (jusqua) {
-      db.week.courses = {jusqua: jusqua, at: new Date().toISOString(), avant: db.week.shoppingList.checked || {}};
+      if (prochaine && !db.nextWeek) throw new Error('la semaine suivante n\'est pas encore prevue');
+      db.week.courses = {jusqua: prochaine ? 'dimanche' : jusqua, at: at, avant: db.week.shoppingList.checked || {}};
       db.week.shoppingList.checked = {};
+      if (prochaine) {
+        db.nextWeek.courses = {jusqua: jusqua, at: at};
+        if (db.nextWeek.shoppingList) db.nextWeek.shoppingList.checked = {};
+      }
     } else {
       if (db.week.courses && db.week.courses.avant) db.week.shoppingList.checked = db.week.courses.avant;
       delete db.week.courses;
+      if (db.nextWeek) delete db.nextWeek.courses;
     }
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Pas a la maison tel jour : slots = repas concernes ([] = finalement a la maison).
+  setAbsence: function (iso, slots) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    iso = String(iso || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) throw new Error('date invalide');
+    var auj = todayIso_();
+    if (iso < auj || iso > addDaysIso_(auj, 180)) throw new Error('date hors limites');
+    var keys = MEAL_SLOTS.map(function (x) { return x.key; });
+    slots = (Array.isArray(slots) ? slots : []).filter(function (k, i, a) { return keys.indexOf(k) >= 0 && a.indexOf(k) === i; });
+    if (!db.absences) db.absences = {};
+    if (slots.length) db.absences[iso] = slots; else delete db.absences[iso];
+    // menage : les absences des semaines passees ne servent plus
+    Object.keys(db.absences).forEach(function (d) { if (d < db.week.weekStart) delete db.absences[d]; });
+    rebuildList_(db);
+    rebuildSuivante_(db);
     saveDb(db);
     return getSnapshot(db);
   },
@@ -634,6 +664,7 @@ var FUNCTIONS = {
     if (!db.gouts) db.gouts = {};
     if (avis) db.gouts[recipeId] = avis; else delete db.gouts[recipeId];
     if (avis === 'pas') {
+      oublieSuivante_(db);
       var idx = todayIndex_(), change = false;
       JOURS.forEach(function (j, i) {
         if (i < idx) return;
@@ -676,6 +707,7 @@ var FUNCTIONS = {
     db.restrictions = normalizeRestrictions(r);
     ensureWeek(db, false);
     repairPlan_(db);
+    oublieSuivante_(db);
     saveDb(db);
     return getSnapshot(db);
   },
@@ -1109,6 +1141,21 @@ function ajouteNouveautes_(plan, schedule, profile, used, ctx, n) {
 }
 
 // Recalcule un repas de la semaine en cours (en evitant les recettes deja ailleurs dans la semaine).
+// ---------------------------------------------------------------------------
+// Absences (01/12 : « dire tel jour je ne mangerai pas a la maison, rien a preparer ») : par DATE,
+// pour tout le foyer, aussi loin qu'on veut. Le repas reste au planning mais n'est pas a preparer :
+// ses ingredients sortent de la liste ; pour les portions, il compte comme mange au budget prevu
+// (sauf si ce qui a ete mange dehors est note au journal dans ce repas).
+// ---------------------------------------------------------------------------
+function isoDu_(week, jour) { return addDaysIso_(week.weekStart, JOURS.indexOf(jour)); }
+function absencesSemaine_(db, week) {
+  var out = {}, abs = db.absences || {};
+  if (!week) return out;
+  JOURS.forEach(function (j) { var a = abs[isoDu_(week, j)]; if (a && a.length) out[j] = a; });
+  return out;
+}
+function slotExtra_(x) { return MEAL_SLOTS.some(function (s) { return s.key === x.type; }) ? x.type : 'collation'; }
+
 function oublieStatut_(db, jour, slotKey) {
   ['etat', 'etat2'].forEach(function (cle) {
     var et = db.week[cle] && db.week[cle][jour];
@@ -1209,12 +1256,13 @@ function portionsRepas_(n, f, r2, p) {
 }
 
 function rebuildList_(db) {
-  db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes, sportFacteurs_(db), ratio2_(db), db.week.etat);
+  db.week.shoppingList = buildShoppingList(db.week.plan, db.week.shoppingList, db.week.personnes, sportFacteurs_(db), ratio2_(db), db.week.etat,
+    absencesSemaine_(db, db.week));
 }
 
 // facteurs[jour] : portions agrandies les jours de sport (dejeuner, diner, collation ; la portion de
 // l'utilisateur seulement, pas celles des autres personnes du repas). r2 : portion de la 2e personne.
-function buildShoppingList(plan, previousList, personnes, facteurs, r2, etat) {
+function buildShoppingList(plan, previousList, personnes, facteurs, r2, etat, absences) {
   var totals = {}; // key "nom|unite" -> {nom, unite, categorie, qte}
   JOURS.forEach(function (jour) {
     MEAL_SLOTS.forEach(function (slot) {
@@ -1223,6 +1271,7 @@ function buildShoppingList(plan, previousList, personnes, facteurs, r2, etat) {
       var n = (personnes && personnes[jour] && personnes[jour][slot.key]) || 1;
       var st = etat && etat[jour] && etat[jour][slot.key];
       if (st && st.statut === 'saute') return;
+      if (absences && absences[jour] && absences[jour].indexOf(slot.key) >= 0) return;
       var f = facteurRepas_(facteurs, etat, jour, slot.key, recette);
       var portions = portionsRepas_(n, f, r2 || 1, recette.portion);
       recette.ingredients.forEach(function (ing) {
@@ -1260,30 +1309,43 @@ function isoDate(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
+// Planning d'une semaine (temps de cuisine + plats). Les nouveautes proposees sont comptees.
+function planifieSemaine_(db, weekStart, recent) {
+  // Agenda Google active : le temps de cuisine de chaque jour vient des soirees libres de la semaine ;
+  // si l'agenda ne repond pas, l'emploi du temps saisi a la main prend le relais.
+  var schedule = JSON.parse(JSON.stringify(db.schedule));
+  if (db.calendar && db.calendar.auto) {
+    try {
+      var cal = calendarWeek_(weekStart);
+      schedule = cal.schedule;
+      db.calendar.detail = cal.detail;
+      db.calendar.weekStart = weekStart;
+      db.calendar.at = new Date().toISOString();
+      db.calendar.erreur = '';
+    } catch (err) {
+      db.calendar.erreur = String(err).slice(0, 200);
+    }
+  }
+  var plan = generatePlan(schedule, db.profile, db.restrictions, recent, {gouts: db.gouts, essais: db.essais});
+  // nouveautes proposees : moins de chances de revenir si elles ne sont pas notees
+  if (!db.essais) db.essais = {};
+  JOURS.forEach(function (j) { PLAT_SLOTS.forEach(function (k) { var m = plan[j][k]; if (m && m.essai) db.essais[m.id] = (db.essais[m.id] || 0) + 1; }); });
+  return {schedule: schedule, plan: plan};
+}
+
 function ensureWeek(db, force) {
   var weekStart = addDaysIso_(todayIso_(), -todayIndex_()); // lundi, heure de Luxembourg
-  if (force || !db.week || db.week.weekStart !== weekStart) {
-    // Agenda Google active : le temps de cuisine de chaque jour vient des soirees libres de la semaine ;
-    // si l'agenda ne repond pas, l'emploi du temps saisi a la main prend le relais.
-    var schedule = JSON.parse(JSON.stringify(db.schedule));
-    if (db.calendar && db.calendar.auto) {
-      try {
-        var cal = calendarWeek_(weekStart);
-        schedule = cal.schedule;
-        db.calendar.detail = cal.detail;
-        db.calendar.weekStart = weekStart;
-        db.calendar.at = new Date().toISOString();
-        db.calendar.erreur = '';
-      } catch (err) {
-        db.calendar.erreur = String(err).slice(0, 200);
-      }
-    }
+  if (!force && db.week && db.week.weekStart !== weekStart && db.nextWeek && db.nextWeek.weekStart === weekStart) {
+    // la semaine preparee a l'avance (des le vendredi) devient la semaine en cours, telle quelle :
+    // ses repas ont pu etre achetes aux courses du week-end
+    db.recent = idsDuPlan_(db.week.plan);
+    db.week = db.nextWeek;
+    delete db.nextWeek;
+    rebuildList_(db);
+  } else if (force || !db.week || db.week.weekStart !== weekStart) {
     // plats de la semaine qui se termine (ou du planning qu'on regenere) : moins de chances de revenir
     if (db.week && db.week.plan) db.recent = force ? (db.recent || []).concat(idsDuPlan_(db.week.plan)) : idsDuPlan_(db.week.plan);
-    var plan = generatePlan(schedule, db.profile, db.restrictions, recentMap_(db), {gouts: db.gouts, essais: db.essais});
-    // nouveautes proposees : moins de chances de revenir si elles ne sont pas notees
-    if (!db.essais) db.essais = {};
-    JOURS.forEach(function (j) { PLAT_SLOTS.forEach(function (k) { var m = plan[j][k]; if (m && m.essai) db.essais[m.id] = (db.essais[m.id] || 0) + 1; }); });
+    var ps = planifieSemaine_(db, weekStart, recentMap_(db)), schedule = ps.schedule, plan = ps.plan;
     var personnes = defaultPersonnes(db);
     var oldList = force ? null : (db.week && db.week.shoppingList);
     // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
@@ -1303,7 +1365,38 @@ function ensureWeek(db, force) {
   if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
   if (!db.week.sport) db.week.sport = sportFromHabits_(db.sportHabits);
   migrePlan_(db);
+  preparerSuivante_(db, weekStart);
 }
+
+// ---------------------------------------------------------------------------
+// Semaine suivante preparee a l'avance (01/12 : « les courses du samedi doivent couvrir lundi ») :
+// des le vendredi, ou des que les courses faites atteignent le vendredi. Elle devient la semaine
+// en cours le lundi sans etre regeneree. Un changement de profil, de restrictions, de repas a deux
+// ou de sport la refait, sauf si des courses l'ont deja couverte.
+// ---------------------------------------------------------------------------
+var JOUR_PREPARE_SUIVANTE = 4; // vendredi
+function preparerSuivante_(db, weekStart) {
+  var next = addDaysIso_(weekStart, 7);
+  if (db.nextWeek && db.nextWeek.weekStart !== next) delete db.nextWeek;
+  if (db.nextWeek) return;
+  var c = db.week.courses ? JOURS.indexOf(db.week.courses.jusqua) : -1;
+  if (todayIndex_() < JOUR_PREPARE_SUIVANTE && c < JOUR_PREPARE_SUIVANTE) return;
+  var recent = {};
+  idsDuPlan_(db.week.plan).forEach(function (id) { recent[id] = true; });
+  var ps = planifieSemaine_(db, next, recent);
+  db.nextWeek = {weekStart: next, schedule: ps.schedule, plan: ps.plan, personnes: defaultPersonnes(db), sport: sportFromHabits_(db.sportHabits),
+    extras: {}, etat: {}, extras2: {}, etat2: {}, shoppingList: null, version: PLAN_VERSION};
+  rebuildSuivante_(db);
+}
+function oublieSuivante_(db) { if (db.nextWeek && !db.nextWeek.courses) delete db.nextWeek; }
+// Calculs faits « comme si » la semaine suivante etait la semaine en cours.
+function surSuivante_(db, fn) {
+  if (!db.nextWeek) return null;
+  var w = db.week;
+  db.week = db.nextWeek;
+  try { return fn(); } finally { db.week = w; }
+}
+function rebuildSuivante_(db) { surSuivante_(db, function () { rebuildList_(db); }); }
 
 // Semaine composee avant l'arrivee des plats favoris (30/11) : ses dejeuners/diners generiques sont
 // remplaces par des plats favoris (portion ajustee) des aujourd'hui, sans attendre lundi ; le reste
@@ -1407,8 +1500,8 @@ function sportFacteurs_(db) {
     var e = sport[j];
     if (e && (e.statut === 'annule' || !SPORT_TYPES[e.type])) e = null;
     var pris = (extras[j] || []).reduce(function (a, x) { return a + x.kcal; }, 0);
-    var et = etats[j] || {}, marques = Object.keys(et).length;
-    if (!e && !pris && !marques) return;
+    var et = etats[j] || {}, marques = Object.keys(et).length, abs = absencesSemaine_(db, db.week)[j] || [];
+    if (!e && !pris && !marques && !abs.length) return;
     var day = (db.week.plan && db.week.plan[j]) || {};
     var budget = 0, reste = 0, fixe = 0, mange = 0;
     Object.keys(day).forEach(function (k) {
@@ -1417,6 +1510,11 @@ function sportFacteurs_(db) {
       var k0 = m.kcal * (m.portion || 1);
       budget += k0;
       var st = et[k];
+      if (abs.indexOf(k) >= 0) {
+        var note = (extras[j] || []).some(function (x) { return slotExtra_(x) === k; });
+        if (!note) fixe += k0; // mange dehors, rien de note : compte pour ce qui etait prevu
+        return;
+      }
       if (st && st.statut === 'mange') mange += st.kcal;
       else if (st && st.statut === 'saute') return;
       else if (SPORT_SLOTS.indexOf(k) >= 0) reste += k0;
@@ -1568,6 +1666,15 @@ function snapshotP2_(db, s) {
   s.notifs = null;
   s.pushCount = 0;
   s.lienP2 = '';
+  if (s.suivante) {
+    var sv = {};
+    for (var k2 in s.suivante) sv[k2] = s.suivante[k2];
+    sv.sport = {}; sv.extras = {}; sv.etat = {}; delete sv.extras2; delete sv.etat2;
+    s.suivante = sv;
+  }
+  var fs = {};
+  Object.keys(s.facteursSuivante || {}).forEach(function (j) { fs[j] = {facteur: s.facteursSuivante[j].facteur, extra: 0}; });
+  s.facteursSuivante = fs;
   s.moi = 'p2';
   return s;
 }
@@ -1595,8 +1702,16 @@ function snapshotProprietaire_(db) {
     pushCount: db.push.subs.length,
     vapid: vapidPublic_(),
     lienP2: lienP2_(),
+    suivante: db.nextWeek || null,
+    facteursSuivante: surSuivante_(db, function () { return sportFacteurs_(db); }) || {},
+    absences: absencesFutures_(db),
     moi: 'moi'
   };
+}
+function absencesFutures_(db) {
+  var out = {}, abs = db.absences || {};
+  Object.keys(abs).forEach(function (d) { if (d >= db.week.weekStart) out[d] = abs[d]; });
+  return out;
 }
 
 // ---------------------------------------------------------------------------
