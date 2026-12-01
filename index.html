@@ -65,6 +65,10 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  body.p2 .owner-only{display:none !important;}
+  .invite-box{margin:10px 0 4px;padding:10px 12px;border-radius:10px;background:var(--accent-light);font-size:0.85rem;}
+  .invite-box .btn-row{display:flex;gap:8px;margin-top:8px;}
+  .invite-box .btn-row button{flex:1;margin:0;}
   .steps{margin:6px 0 4px;padding-left:22px;}
   .steps li{font-size:0.9rem;line-height:1.45;padding:5px 0;cursor:pointer;}
   .steps li::marker{color:var(--accent);font-weight:700;}
@@ -233,7 +237,7 @@
     <div id="tomorrowMeals" hidden></div>
     <div id="planningList"></div>
     <button class="link" id="regenWeekBtn" type="button" style="margin:0 0 14px 2px;">🔄 Changer tous les repas de la semaine</button>
-    <div class="card">
+    <div class="card owner-only">
       <button type="button" class="poids-line" id="poidsSummary"></button>
       <div class="chart-wrap" id="poidsChart" hidden></div>
       <div class="range-btns" id="poidsRange" hidden>
@@ -297,6 +301,7 @@
       </select>
       <div class="macro-line" id="tdeePreview" hidden></div>
       <button class="secondary" id="calcNeedsBtn" type="button" hidden>Calculer</button>
+      <div class="owner-only">
       <label>Je prends aussi</label>
       <label class="check-row"><input type="checkbox" id="fRepasPdj"> un petit déjeuner</label>
       <label class="check-row"><input type="checkbox" id="fRepasColl"> une collation</label>
@@ -305,6 +310,7 @@
         <option value="0">Aucun</option><option value="1">1 par semaine</option><option value="2">2 par semaine</option>
         <option value="3">3 par semaine</option><option value="4">4 par semaine</option>
       </select>
+      </div>
       <div class="macro-line" id="moiLine"></div>
       <button class="primary" id="saveMoiBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
@@ -325,6 +331,7 @@
 
     <div class="card">
       <h3 style="margin-top:0;">Repas à deux</h3>
+      <div class="owner-only">
       <div class="grid2">
         <div><label for="p2Prenom">Prénom</label><input type="text" id="p2Prenom" maxlength="30" placeholder="facultatif"></div>
         <div><label for="p2Objectif">Son objectif</label><select id="p2Objectif">
@@ -342,12 +349,14 @@
         <option value="intense">Très actif (sport quotidien)</option>
       </select>
       <div class="macro-line" id="p2Line"></div>
+      <div id="inviteBox" class="invite-box"></div>
+      </div>
       <label>Repas pris à deux chaque semaine</label>
       <table class="share-grid" id="shareGrid"></table>
       <button class="primary" id="savePartageBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
 
-    <div class="card">
+    <div class="card owner-only">
       <h3 style="margin-top:0;">Sport</h3>
       <div id="habitsEditor"></div>
       <button class="primary" id="saveHabitsBtn" type="button" style="margin-top:12px;">Enregistrer</button>
@@ -376,7 +385,7 @@
       <div class="macro-line" id="calDetail" style="margin-top:8px;"></div>
     </div>
 
-    <div class="notif-box">
+    <div class="notif-box owner-only">
       <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="sport"> Le matin vers 8 h d'une séance prévue : la confirmer ou l'annuler</label>
       <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="demain"> Chaque soir vers 19 h : les repas du lendemain</label>
       <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="courses"> Le lundi vers 8 h : planning et liste de courses de la semaine</label>
@@ -561,8 +570,10 @@ function fetchData() {
   });
 }
 
+function estP2() { return !!(STATE && STATE.moi === 'p2'); }
 function render() {
   if (!STATE) return;
+  document.body.classList.toggle('p2', estP2());
   document.getElementById('weekLabel').textContent = STATE.week ? 'Semaine du ' + formatDate(STATE.week.weekStart) : '';
   renderToday();
   renderPlanning();
@@ -601,10 +612,12 @@ function mealInfo(jour, slotKey) {
   var pp = (meal && meal.portion) || 1;
   var r2 = STATE.ratio2 || 1;
   var et = STATE.week.etat && STATE.week.etat[jour] && STATE.week.etat[jour][slotKey];
+  var total = pp * (fx + (n >= 2 ? r2 : 0)) + Math.max(0, n - 2); // à cuisiner pour tout le monde
+  if (estP2()) fx = r2;
   if (meal && et && et.statut === 'mange' && meal.kcal) fx = et.kcal / (meal.kcal * pp);
   return {meal: meal, n: n, fx: fx, pp: pp, px: Math.round(pp * fx * 20) / 20,
     kcal: meal ? Math.round(meal.kcal * pp * fx) : 0,
-    portionsTotal: pp * (fx + (n >= 2 ? r2 : 0)) + Math.max(0, n - 2)};
+    portionsTotal: total};
 }
 function mealRow(jour, slotKey) {
   var mi = mealInfo(jour, slotKey), sub = [];
@@ -637,7 +650,7 @@ function renderToday() {
   }
   title.textContent = 'Aujourd\'hui';
   el.innerHTML = compteurHtml(t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
-    (!(STATE.week.sport || {})[t.jour] ? '<div class="add-links"><button class="link" type="button" id="addSport">＋ Séance de sport</button></div>' : '');
+    (!estP2() && !(STATE.week.sport || {})[t.jour] ? '<div class="add-links"><button class="link" type="button" id="addSport">＋ Séance de sport</button></div>' : '');
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
   wireRows(el);
@@ -723,6 +736,7 @@ function compteJour(jour) {
   var sf = (STATE.sportFacteurs || {})[jour], day = STATE.week.plan[jour] || {}, budget = 0, mange = 0;
   Object.keys(day).forEach(function(k){ var m = day[k]; if (m) budget += m.kcal * (m.portion || 1); });
   budget += sf ? sf.extra : 0;
+  if (estP2()) budget = STATE.profile.calories || 0;
   var et = (STATE.week.etat || {})[jour] || {};
   Object.keys(et).forEach(function(k){ if (et[k].statut === 'mange') mange += et[k].kcal; });
   (((STATE.week.extras || {})[jour]) || []).forEach(function(x){ mange += x.kcal; });
@@ -739,6 +753,7 @@ function compteurHtml(jour) {
 
 function slotJournalHtml(jour, k) {
   var actif = slotsActifs().some(function(s){ return s.key === k; });
+  if (actif && estP2() && mealInfo(jour, k).n < 2) actif = false; // repas non partagé : elle note ce qu'elle mange
   var logs = (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; });
   var label = slotLabel(k);
   if (!actif && !logs.length) {
@@ -1456,7 +1471,9 @@ function renderProfil() {
     document.getElementById('fNouveautes').value = String(STATE.profile.nouveautes == null ? 2 : STATE.profile.nouveautes);
   }
   updateMacroPreview();
-  document.getElementById('moiLine').textContent = STATE.profile.calories ? 'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour, sur ' + slotsActifs().length + ' repas' : '';
+  document.getElementById('moiLine').textContent = !STATE.profile.calories ? '' : estP2() ? 'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour' :
+    'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour, sur ' + slotsActifs().length + ' repas';
+  renderInvite();
   renderCheckinHistory();
   if (!isDirty('fRegime')) renderRestrictions();
   renderCalendar();
@@ -1784,6 +1801,7 @@ var SPORT_FORM = false;
 function renderSportToday() {
   var el = document.getElementById('sportToday');
   var t = todayJour();
+  if (estP2()) { el.innerHTML = ''; return; }
   if (!STATE.week || STATE.week.weekStart !== t.weekStart) { el.innerHTML = ''; return; }
   var sp = (STATE.week.sport || {})[t.jour], f = (STATE.sportFacteurs || {})[t.jour];
   var html = '<div class="card sport-today">';
@@ -1841,8 +1859,42 @@ function partageTxt(n, fx, pp) {
   if (!n || n < 2) return '';
   var r2 = (STATE.ratio2 || 1) * (pp || 1), invites = n - 2, total = fx + r2 + invites;
   var pct = function(x){ return Math.round(x / total * 100) + ' %'; };
+  if (estP2()) { // fx est déjà sa part : l'autre part est celle du user (portion de base)
+    var autre = pp || 1; total = fx + autre + invites;
+    return '<div class="meal-share">À partager : vous ' + pct(fx) + ' · l\'autre ' + pct(autre) +
+      (invites > 0 ? ' · ' + (invites > 1 ? invites + ' invités ' + pct(invites) : 'invité ' + pct(1)) : '') + '</div>';
+  }
   return '<div class="meal-share">À partager : vous ' + pct(fx) + ' · ' + esc(nom2()) + ' ' + pct(r2) +
     (invites > 0 ? ' · ' + (invites > 1 ? invites + ' invités ' + pct(invites) : 'invité ' + pct(1)) : '') + '</div>';
+}
+function renderInvite() {
+  var box = document.getElementById('inviteBox');
+  if (!box || estP2()) return;
+  var nom = (STATE.partage && STATE.partage.profil2 && STATE.partage.profil2.prenom) || 'l\'autre personne';
+  if (!STATE.lienP2) {
+    box.innerHTML = '<b>Son app à elle</b><div class="macro-line" style="margin:4px 0 0;">Un lien personnel : même planning et même liste de courses, mais son journal, ses portions et son poids à elle. Elle ne voit ni votre poids ni votre journal.</div>' +
+      '<div class="btn-row"><button class="secondary" type="button" id="inviteBtn">Créer le lien de ' + esc(nom) + '</button></div>';
+  } else {
+    box.innerHTML = '<b>Lien de ' + esc(nom) + '</b><div class="macro-line" style="margin:4px 0 0;">À ouvrir sur son téléphone, puis « Sur l\'écran d\'accueil ». Ce lien donne accès au planning du foyer : ne l\'envoyez qu\'à elle.</div>' +
+      '<div class="btn-row"><button class="primary" type="button" id="inviteShare">Envoyer le lien</button>' +
+      '<button class="secondary" type="button" id="inviteRevoke">Retirer l\'accès</button></div>';
+  }
+  var b = document.getElementById('inviteBtn');
+  if (b) b.addEventListener('click', function(){
+    b.disabled = true;
+    run('inviter', [], {queueable:false}).then(function(r){ if (r) { STATE = r; render(); } }).catch(function(err){ b.disabled = false; showToast('Erreur : ' + err.message); });
+  });
+  var sh = document.getElementById('inviteShare');
+  if (sh) sh.addEventListener('click', function(){
+    var url = STATE.lienP2;
+    if (navigator.share) { navigator.share({title: 'Coach Nutrition', text: 'Ton app de repas (même planning que moi)', url: url}).catch(function(){}); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function(){ showToast('Lien copié.'); }, function(){ prompt('Copiez le lien :', url); });
+  });
+  var rv = document.getElementById('inviteRevoke');
+  if (rv) rv.addEventListener('click', function(){
+    if (!confirm('Retirer l\'accès de ' + nom + ' ? Son lien ne marchera plus.')) return;
+    run('revoquer', [], {queueable:false}).then(function(r){ if (r) { STATE = r; render(); } }).catch(function(err){ showToast('Erreur : ' + err.message); });
+  });
 }
 function renderPartage() {
   var pa = STATE.partage || {habitudes:{}, profil2:null}, p = pa.profil2 || {};

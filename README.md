@@ -206,6 +206,13 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   code-barres (html5-qrcode chargé à la demande). Quantité en portions ou en
   grammes. Le reste du budget du jour se répartit sur les repas restants
   (×0,5 à ×1,6). Derniers aliments gardés sur l'appareil. Hors ligne : envoyé plus tard.
+- **Foyer (2e personne)** : Réglages › Repas à deux › « Créer le lien de … »
+  crée une 2e clé (propriété `API_KEY_2`, `inviter` / `revoquer`). Avec ce lien,
+  elle partage planning, recettes, avis, restrictions et liste de courses, mais a
+  son journal (`week.extras2` / `etat2`), son profil (`partage.profil2`) et sa
+  part des repas partagés (ratio de ses besoins). Elle ne voit ni le poids, ni le
+  sport, ni le journal du propriétaire ; pesée, sport, notifications et invitation
+  lui sont refusés. Son journal ne change pas les portions ni la liste.
 - **Nouveautés à tester** : 34 plats nouveaux (`NOUVEAUTES` dans Code.gs) dans
   l'esprit des favoris ; chaque semaine 2 déjeuners/dîners (réglable 0-4 dans
   Réglages › Moi) en sont, tirés selon les ingrédients communs avec les plats

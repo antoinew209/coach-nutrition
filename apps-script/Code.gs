@@ -484,18 +484,30 @@ function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Foyer (01/12) : la fiancee du user a son propre lien (cle API_KEY_2). Planning, recettes, avis,
+// restrictions et liste de courses sont communs ; son journal (extras2, etat2), son profil
+// (partage.profil2) et ses portions sont a elle, et elle ne voit pas le poids ni le journal du user.
+var QUI_ = 'moi';
+var RESERVE_PROPRIETAIRE = ['saveSportHabits', 'setSport', 'checkin', 'savePush', 'setNotifs', 'syncCalendar', 'inviter', 'revoquer'];
+function estP2_() { return QUI_ === 'p2'; }
+function cleJ_(nom) { return estP2_() ? nom + '2' : nom; } // extras / etat du journal de la personne connectee
+
 function handle(body) {
   var out;
   var lock = null;
   try {
-    var apiKey = PropertiesService.getScriptProperties().getProperty('API_KEY');
-    if (!apiKey || body.key !== apiKey) {
+    var sp = PropertiesService.getScriptProperties();
+    var apiKey = sp.getProperty('API_KEY'), apiKey2 = sp.getProperty('API_KEY_2');
+    QUI_ = (apiKey && body.key === apiKey) ? 'moi' : (apiKey2 && body.key === apiKey2) ? 'p2' : '';
+    if (!QUI_) {
       out = {error: 'cle invalide'};
     } else {
       var fn = body.fn;
       var args = body.args || [];
       if (typeof FUNCTIONS[fn] !== 'function') {
         out = {error: 'fonction inconnue: ' + fn};
+      } else if (estP2_() && RESERVE_PROPRIETAIRE.indexOf(fn) >= 0) {
+        out = {error: 'reserve au proprietaire de l\'app'};
       } else {
         // un seul acces a db.json a la fois (app, raccourci iOS, rappels du soir)
         lock = LockService.getScriptLock();
@@ -507,6 +519,7 @@ function handle(body) {
     out = {error: String(err)};
   } finally {
     if (lock) { try { lock.releaseLock(); } catch (e2) {} }
+    QUI_ = 'moi';
   }
   return json_(out);
 }
@@ -515,6 +528,16 @@ var FUNCTIONS = {
   data: function () { return getSnapshot(); },
   saveProfile: function (profile) {
     var db = loadDb();
+    if (estP2_()) {
+      var st = (profile && profile.stats) || {}, ancien = (db.partage && db.partage.profil2) || {};
+      var pa = db.partage || {};
+      db.partage = normalizePartage({habitudes: pa.habitudes, profil2: {prenom: ancien.prenom, objectif: profile && profile.objectif,
+        sexe: st.sexe, age: st.age, poids: st.poids, taille: st.taille, activite: st.activite}});
+      ensureWeek(db, false);
+      rebuildList_(db); // sa portion change avec ses besoins
+      saveDb(db);
+      return getSnapshot(db);
+    }
     db.profile = normalizeProfile(profile);
     ensureWeek(db, false);
     ajusteRepas_(db);
@@ -574,6 +597,16 @@ var FUNCTIONS = {
     rebuildList_(db);
     saveDb(db);
     return getSnapshot(db);
+  },
+  // Lien personnel de la 2e personne du foyer (cree une fois, reutilise ensuite) ; revoquer le coupe.
+  inviter: function () {
+    var sp = PropertiesService.getScriptProperties(), k = sp.getProperty('API_KEY_2');
+    if (!k) { k = Utilities.getUuid().replace(/-/g, ''); sp.setProperty('API_KEY_2', k); }
+    return getSnapshot();
+  },
+  revoquer: function () {
+    PropertiesService.getScriptProperties().deleteProperty('API_KEY_2');
+    return getSnapshot();
   },
   // Avis sur un plat goute : 'aime' (rejoint les favoris), 'pas' (plus jamais propose ; s'il est
   // encore prevu aujourd'hui ou plus tard dans la semaine, il est remplace), '' (efface l'avis).
@@ -674,18 +707,19 @@ var FUNCTIONS = {
     ensureWeek(db, false);
     if (JOURS.indexOf(jour) < 0 || !estActif_(db.profile, slotKey)) throw new Error('repas inconnu');
     if (['mange', 'saute', ''].indexOf(statut) < 0) throw new Error('statut inconnu');
-    var m = db.week.plan[jour][slotKey];
-    if (!db.week.etat) db.week.etat = {};
-    var et = db.week.etat[jour] = db.week.etat[jour] || {};
+    var m = db.week.plan[jour][slotKey], cle = cleJ_('etat');
+    if (!db.week[cle]) db.week[cle] = {};
+    var et = db.week[cle][jour] = db.week[cle][jour] || {};
     delete et[slotKey];
     if (statut === 'mange') {
       if (!m) throw new Error('aucun plat prevu');
-      var f = facteurRepas_(sportFacteurs_(db), db.week.etat, jour, slotKey, m);
+      // la 2e personne mange sa part du plat (ses besoins / ceux du user), sans facteur sport
+      var f = estP2_() ? ratio2_(db) : facteurRepas_(sportFacteurs_(db), db.week.etat, jour, slotKey, m);
       et[slotKey] = {statut: 'mange', kcal: Math.round(m.kcal * (m.portion || 1) * f), nom: m.nom};
     } else if (statut === 'saute') {
       et[slotKey] = {statut: 'saute', kcal: 0};
     }
-    if (!Object.keys(et).length) delete db.week.etat[jour];
+    if (!Object.keys(et).length) delete db.week[cle][jour];
     rebuildList_(db);
     saveDb(db);
     return getSnapshot(db);
@@ -697,10 +731,11 @@ var FUNCTIONS = {
     ensureWeek(db, false);
     if (JOURS.indexOf(jour) < 0) throw new Error('jour inconnu');
     var x = normalizeExtra_(id, type, kcal, label, qte);
-    if (!db.week.extras) db.week.extras = {};
-    var liste = (db.week.extras[jour] || []).filter(function (y) { return y.id !== x.id; });
+    var cle = cleJ_('extras');
+    if (!db.week[cle]) db.week[cle] = {};
+    var liste = (db.week[cle][jour] || []).filter(function (y) { return y.id !== x.id; });
     liste.push(x);
-    db.week.extras[jour] = liste;
+    db.week[cle][jour] = liste;
     rebuildList_(db);
     saveDb(db);
     return getSnapshot(db);
@@ -708,7 +743,7 @@ var FUNCTIONS = {
   removeExtra: function (jour, id) {
     var db = loadDb();
     ensureWeek(db, false);
-    var ex = db.week.extras || {};
+    var ex = db.week[cleJ_('extras')] || {};
     if (ex[jour]) {
       ex[jour] = ex[jour].filter(function (y) { return y.id !== String(id); });
       if (!ex[jour].length) delete ex[jour];
@@ -1059,10 +1094,12 @@ function ajouteNouveautes_(plan, schedule, profile, used, ctx, n) {
 
 // Recalcule un repas de la semaine en cours (en evitant les recettes deja ailleurs dans la semaine).
 function oublieStatut_(db, jour, slotKey) {
-  var et = db.week.etat && db.week.etat[jour];
-  if (!et || !et[slotKey]) return;
-  delete et[slotKey];
-  if (!Object.keys(et).length) delete db.week.etat[jour];
+  ['etat', 'etat2'].forEach(function (cle) {
+    var et = db.week[cle] && db.week[cle][jour];
+    if (!et || !et[slotKey]) return;
+    delete et[slotKey];
+    if (!Object.keys(et).length) delete db.week[cle][jour];
+  });
 }
 
 function regenSlot_(db, jour, slotKey) {
@@ -1237,8 +1274,12 @@ function ensureWeek(db, force) {
     var sport = (force && db.week && db.week.weekStart === weekStart && db.week.sport) ? db.week.sport : sportFromHabits_(db.sportHabits);
     var meme = force && db.week && db.week.weekStart === weekStart;
     var extras = (meme && db.week.extras) || {}, etat = (meme && db.week.etat) || {};
-    Object.keys(etat).forEach(function (j) { Object.keys(etat[j]).forEach(function (k) { if (db.week.plan[j] && db.week.plan[j][k]) plan[j][k] = db.week.plan[j][k]; }); });
-    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, extras: extras, etat: etat, shoppingList: oldList, version: PLAN_VERSION};
+    var extras2 = (meme && db.week.extras2) || {}, etat2 = (meme && db.week.etat2) || {};
+    [etat, etat2].forEach(function (e) {
+      Object.keys(e).forEach(function (j) { Object.keys(e[j]).forEach(function (k) { if (db.week.plan[j] && db.week.plan[j][k]) plan[j][k] = db.week.plan[j][k]; }); });
+    });
+    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, extras: extras, etat: etat,
+      extras2: extras2, etat2: etat2, shoppingList: oldList, version: PLAN_VERSION};
     rebuildList_(db);
   }
   if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
@@ -1478,6 +1519,42 @@ function getSnapshot(db) {
   db = db || loadDb();
   ensureWeek(db, false);
   saveDb(db);
+  var snap = snapshotProprietaire_(db);
+  return estP2_() ? snapshotP2_(db, snap) : snap;
+}
+
+function lienP2_() {
+  var k = PropertiesService.getScriptProperties().getProperty('API_KEY_2');
+  return k ? APP_URL + '#k=' + k : '';
+}
+
+function snapshotP2_(db, s) {
+  var q = (db.partage && db.partage.profil2) || {};
+  var week = {};
+  for (var k in db.week) week[k] = db.week[k];
+  week.extras = db.week.extras2 || {};
+  week.etat = db.week.etat2 || {};
+  week.sport = {};
+  delete week.extras2; delete week.etat2;
+  var fac = {};
+  Object.keys(s.sportFacteurs || {}).forEach(function (j) { fac[j] = {facteur: s.sportFacteurs[j].facteur, extra: 0}; });
+  s.week = week;
+  s.sportFacteurs = fac; // pour les quantites a cuisiner (part du user comprise), sans son journal
+  s.profile = {calories: calories2_(db) || db.profile.calories, proteinPct: db.profile.proteinPct, carbPct: db.profile.carbPct,
+    fatPct: db.profile.fatPct, objectif: q.objectif || 'maintien', repas: db.profile.repas, nouveautes: db.profile.nouveautes,
+    stats: {sexe: q.sexe || 'femme', age: q.age || null, poids: q.poids || null, taille: q.taille || null, activite: q.activite || 'modere'}};
+  s.poidsHistory = [];
+  s.activityLog = [];
+  s.sportHabits = {};
+  s.calendar = null;
+  s.notifs = null;
+  s.pushCount = 0;
+  s.lienP2 = '';
+  s.moi = 'p2';
+  return s;
+}
+
+function snapshotProprietaire_(db) {
   return {
     profile: db.profile,
     schedule: db.schedule,
@@ -1498,7 +1575,9 @@ function getSnapshot(db) {
     ratio2: ratio2_(db),
     today: JOURS[todayIndex_()],
     pushCount: db.push.subs.length,
-    vapid: vapidPublic_()
+    vapid: vapidPublic_(),
+    lienP2: lienP2_(),
+    moi: 'moi'
   };
 }
 
