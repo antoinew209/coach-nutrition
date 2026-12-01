@@ -867,7 +867,8 @@ function slotJournalHtml(jour, k) {
   }
   var et = etatRepas(jour, k), kc = logs.reduce(function(a, x){ return a + x.kcal; }, 0) + (et && et.statut === 'mange' ? et.kcal : 0);
   var abs = absent(STATE.week.weekStart, jour, k);
-  var pliable = logs.length || et || abs, ouvert = REPAS_OUVERTS[jour + '|' + k];
+  // « Rien à cuisiner » sans rien de noté : reste ouvert pour dire ce qu'on a mangé (resto, tout prêt)
+  var pliable = logs.length || et, ouvert = REPAS_OUVERTS[jour + '|' + k];
   if (pliable && !ouvert) {
     var resume = kc ? nb(kc) + ' kcal' : abs ? 'Rien à cuisiner' : et && et.statut === 'saute' ? 'Pas mangé' : '';
     return '<div class="j-slot"><button type="button" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b><span>' + resume + ' ›</span></button></div>';
@@ -891,7 +892,8 @@ function slotJournalHtml(jour, k) {
     return '<div class="extra-line"><span>' + esc(x.label || (EXTRA_LABEL[x.type] || 'En plus')) + (x.qte ? ' <span class="j-q">· ' + esc(x.qte) + '</span>' : '') + '</span>' +
       '<span class="j-r">' + nb(x.kcal) + ' kcal<button class="link" type="button" data-rm-extra="' + esc(x.id) + '" aria-label="Retirer">✕</button></span></div>';
   }).join('');
-  return h + '<button class="link j-add" type="button" data-add="' + k + '">＋ Ajouter un aliment</button></div>';
+  return h + '<button class="link j-add" type="button" data-add="' + k + '">' +
+    (abs && !logs.length ? '＋ Noter ce que j\'ai mangé' : '＋ Ajouter un aliment') + '</button></div>';
 }
 var EXTRA_LABEL = {'petit-dej': 'Petit déjeuner', collation: 'Collation', autre: 'En plus'};
 
