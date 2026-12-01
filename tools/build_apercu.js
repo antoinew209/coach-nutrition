@@ -39,6 +39,7 @@ const backend = `<script>
     DigestAlgorithm: {SHA_256: 'sha256'}, Charset: {UTF_8: 'utf8'},
     computeDigest: function(){ return new Array(32).fill(0); },
     base64EncodeWebSafe: function(b){ return btoa(String.fromCharCode.apply(null, b.map(function(x){ return (x + 256) % 256; }))).replace(/\\+/g, '-').replace(/\\//g, '_'); },
+    sleep: function(){},
     getUuid: function(){ return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c){ var r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }); },
     newBlob: function(s){ return {getBytes: function(){ return Array.from(new TextEncoder().encode(s)).map(function(x){ return x > 127 ? x - 256 : x; }); }}; }
   };

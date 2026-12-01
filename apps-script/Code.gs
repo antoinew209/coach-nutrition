@@ -1709,7 +1709,9 @@ function estimerPlat_(texte, imageB64, mediaType) {
 // Gemini (gratuit, choix du user 01/12) : API Interactions, modeles Flash gratuits du plus recent
 // au plus leger ; on passe au suivant si le modele n'existe plus ou si son quota gratuit est epuise.
 // store:false -> rien n'est garde cote Google pour la suite d'une conversation.
-var GEMINI_MODELES = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+// Modeles Flash gratuits, du meilleur au plus leger. Le 01/12, gemini-3.8-flash renvoyait souvent
+// 503 « high demand » : on passe au suivant, et si tous sont satures on refait un tour apres 2 s.
+var GEMINI_MODELES = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 function schemaGemini_(s) { // meme schema, sans additionalProperties (pas toujours accepte)
   if (Array.isArray(s)) return s.map(schemaGemini_);
   if (!s || typeof s !== 'object') return s;
@@ -1717,56 +1719,63 @@ function schemaGemini_(s) { // meme schema, sans additionalProperties (pas toujo
   Object.keys(s).forEach(function (k) { if (k !== 'additionalProperties') o[k] = schemaGemini_(s[k]); });
   return o;
 }
+function requeteGemini_(cle, modele, entree) {
+  var t0 = Date.now();
+  var rep = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {'x-goog-api-key': cle, 'Api-Revision': '2026-05-20'},
+    muteHttpExceptions: true,
+    payload: JSON.stringify({
+      model: modele,
+      system_instruction: IA_SYSTEME,
+      input: entree,
+      response_format: {type: 'text', mime_type: 'application/json', schema: schemaGemini_(IA_SCHEMA)},
+      generation_config: {thinking_level: 'low', max_output_tokens: 4000},
+      store: false
+    })
+  });
+  var brut = rep.getContentText() || '', corps = {};
+  try { corps = JSON.parse(brut || '{}'); } catch (e) {}
+  if (Array.isArray(corps)) corps = corps[0] || {}; // les erreurs arrivent parfois dans un tableau
+  return {code: rep.getResponseCode(), corps: corps, brut: brut, ms: Date.now() - t0,
+    msg: corps.error && corps.error.message ? String(corps.error.message).slice(0, 160) : ''};
+}
 function appelGemini_(cle, texte, imageB64, mediaType) {
   var entree = [];
   if (imageB64) entree.push({type: 'image', data: imageB64, mime_type: mediaType});
   entree.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
-  var dernier = '';
-  for (var i = 0; i < GEMINI_MODELES.length; i++) {
-    var rep = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'post',
-      contentType: 'application/json',
-      headers: {'x-goog-api-key': cle, 'Api-Revision': '2026-05-20'},
-      muteHttpExceptions: true,
-      payload: JSON.stringify({
-        model: GEMINI_MODELES[i],
-        system_instruction: IA_SYSTEME,
-        input: entree,
-        response_format: {type: 'text', mime_type: 'application/json', schema: schemaGemini_(IA_SCHEMA)},
-        generation_config: {thinking_level: 'low', max_output_tokens: 4000},
-        store: false
-      })
-    });
-    var code = rep.getResponseCode(), corps = {};
-    try { corps = JSON.parse(rep.getContentText() || '{}'); } catch (e) {}
-    if (Array.isArray(corps)) corps = corps[0] || {}; // les erreurs arrivent parfois dans un tableau
-    var msg = corps.error && corps.error.message ? String(corps.error.message).slice(0, 160) : '';
-    // modele absent, quota epuise ou modele sature (503 « high demand », vu le 01/12) : modele suivant
-    if (code === 404 || code === 429 || code === 503 || code === 500) { dernier = code === 404 ? 'modele' : code === 429 ? 'quota' : 'sature'; continue; }
-    if (code === 400 && /api key/i.test(msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee (' + code + (msg ? ' : ' + msg : '') + ')');
-    if (code !== 200) throw new Error('service IA indisponible (' + code + (msg ? ' : ' + msg : '') + ')');
-    var t = texteGemini_(corps);
-    if (!t) throw new Error(corps.status && corps.status !== 'completed' ? 'estimation incomplete, reessayez' : 'l\'IA n\'a pas pu estimer ce plat');
-    try { return JSON.parse(t); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
+  var trace = [], quota = 0, sature = 0;
+  for (var tour = 0; tour < 2; tour++) {
+    if (tour) Utilities.sleep(2000);
+    for (var i = 0; i < GEMINI_MODELES.length; i++) {
+      var m = GEMINI_MODELES[i], r = requeteGemini_(cle, m, entree), code = r.code;
+      trace.push(m.replace('gemini-', '') + ' ' + code);
+      // modele absent, quota epuise ou modele sature : modele suivant
+      if (code === 404) continue;
+      if (code === 429) { quota++; continue; }
+      if (code === 503 || code === 500) { sature++; continue; }
+      if (code === 400 && /api key/i.test(r.msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee (' + code + (r.msg ? ' : ' + r.msg : '') + ')');
+      if (code !== 200) throw new Error('service IA indisponible (' + m + ' ' + code + (r.msg ? ' : ' + r.msg : '') + ')');
+      var t = texteGemini_(r.corps);
+      if (!t) throw new Error(r.corps.status && r.corps.status !== 'completed' ? 'estimation incomplete, reessayez' : 'l\'IA n\'a pas pu estimer ce plat');
+      try { return JSON.parse(t); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
+    }
+    if (!sature) break; // inutile de refaire un tour pour des quotas epuises ou des modeles absents
   }
-  throw new Error(dernier === 'quota' ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal'
-    : dernier === 'sature' ? 'service IA surcharge, reessayez dans un instant' : 'modele IA introuvable');
+  throw new Error((sature ? 'service IA surcharge, reessayez dans un instant'
+    : quota ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal' : 'modele IA introuvable') +
+    ' (' + trace.join(', ') + ')');
 }
-// A lancer depuis l'editeur (menu des fonctions > testGemini > Executer) : montre dans le journal
-// la reponse brute de Google pour chaque modele, sans afficher la cle.
+// A lancer depuis l'editeur (menu des fonctions > testGemini > Executer) : envoie a chaque modele la
+// vraie requete d'estimation et montre la reponse brute dans le journal, sans afficher la cle.
 function testGemini() {
   var cle = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!cle) { Logger.log('Pas de propriete GEMINI_API_KEY dans les proprietes du script.'); return; }
   Logger.log('Cle trouvee : ' + cle.length + ' caracteres, commence par ' + cle.slice(0, 4) + '...');
   GEMINI_MODELES.forEach(function (m) {
-    var t0 = Date.now();
-    var rep = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-      headers: {'x-goog-api-key': cle, 'Api-Revision': '2026-05-20'},
-      payload: JSON.stringify({model: m, input: [{type: 'text', text: 'Combien de kcal dans une pomme ? Reponds en une phrase.'}],
-        generation_config: {thinking_level: 'low', max_output_tokens: 500}, store: false})
-    });
-    Logger.log(m + ' -> HTTP ' + rep.getResponseCode() + ' en ' + (Date.now() - t0) + ' ms : ' + rep.getContentText().slice(0, 700));
+    var r = requeteGemini_(cle, m, [{type: 'text', text: 'une assiette de pates bolognaise'}]);
+    Logger.log(m + ' -> HTTP ' + r.code + ' en ' + r.ms + ' ms : ' + (r.code === 200 ? texteGemini_(r.corps) : r.brut).slice(0, 500));
   });
   try { Logger.log('Estimation complete : ' + JSON.stringify(estimerPlat_('une assiette de pates bolognaise'))); }
   catch (e) { Logger.log('Estimation complete : ERREUR ' + e.message); }
