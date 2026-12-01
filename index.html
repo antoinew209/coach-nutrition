@@ -65,6 +65,7 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .ia-err{margin:8px 0;padding:8px 10px;border-radius:10px;background:#fdecea;color:var(--danger);font-size:0.85rem;}
   .ask-ai{display:flex;gap:8px;margin:0 0 6px;}
   .ask-ai-btn{flex:1;text-align:center;border:1px solid var(--border);border-radius:10px;padding:9px 4px;font-size:0.86rem;font-weight:600;color:var(--accent);background:#fff;text-decoration:none;}
   .ask-ai-btn.off{opacity:0.45;}
@@ -500,7 +501,7 @@ function timeout(promise, ms) {
 // En cas d'erreur serveur ({error}) -> rejet definitif (pas de mise en file).
 function run(fn, args, opts) {
   opts = opts || {};
-  return timeout(callRemote(fn, args), 30000).then(function(res){
+  return timeout(callRemote(fn, args), opts.delai || 30000).then(function(res){
     if (res && res.error) throw new Error(res.error);
     if (res && res.result) saveCache(res.result);
     return res.result;
@@ -945,13 +946,18 @@ function estimerIA(texte, dataUrl, siEchec) {
   if (box) box.innerHTML = (dataUrl ? '<img class="ia-thumb" src="' + dataUrl + '" alt="">' : '') +
     '<p class="macro-line">✨ Estimation en cours…</p>';
   var b64 = dataUrl ? dataUrl.split(',')[1] : '';
-  run('estimerPlat', [texte, b64, dataUrl ? 'image/jpeg' : ''], {queueable:false}).then(function(r){
+  run('estimerPlat', [texte, b64, dataUrl ? 'image/jpeg' : ''], {queueable:false, delai:90000}).then(function(r){
     if (!SHEET || SHEET.jour !== jour) return;
     openIaResultat(r, jour, slot, dataUrl);
   }).catch(function(err){
-    showToast('Estimation impossible : ' + err.message);
+    var m = err && err.message === 'timeout' ? 'l\'IA n\'a pas répondu à temps, réessayez'
+      : err instanceof TypeError ? 'pas de connexion' : (err && err.message) || 'erreur inconnue';
+    showToast('Estimation impossible : ' + m);
     if (siEchec) siEchec();
     if (SHEET && SHEET.kind === 'food') foodResults();
+    // le message reste affiché dans la fiche (le toast disparaît trop vite pour être lu)
+    var b = document.getElementById('foodRes') || (SHEET && SHEET.kind === 'food-libre' && document.getElementById('libreIa'));
+    if (b) b.insertAdjacentHTML(b.id === 'foodRes' ? 'afterbegin' : 'afterend', '<p class="ia-err">⚠️ Estimation impossible : ' + esc(m) + '</p>');
   });
 }
 function openIaResultat(r, jour, slot, dataUrl) {

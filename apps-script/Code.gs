@@ -1739,9 +1739,10 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
     });
     var code = rep.getResponseCode(), corps = {};
     try { corps = JSON.parse(rep.getContentText() || '{}'); } catch (e) {}
-    var msg = corps.error && corps.error.message ? String(corps.error.message).slice(0, 120) : '';
+    if (Array.isArray(corps)) corps = corps[0] || {}; // les erreurs arrivent parfois dans un tableau
+    var msg = corps.error && corps.error.message ? String(corps.error.message).slice(0, 160) : '';
     if (code === 404 || code === 429) { dernier = code === 429 ? 'quota' : 'modele'; continue; }
-    if (code === 400 && /api key/i.test(msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee');
+    if (code === 400 && /api key/i.test(msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee (' + code + (msg ? ' : ' + msg : '') + ')');
     if (code === 503 || code === 500) throw new Error('service IA surcharge, reessayez dans un instant');
     if (code !== 200) throw new Error('service IA indisponible (' + code + (msg ? ' : ' + msg : '') + ')');
     var t = texteGemini_(corps);
@@ -1750,6 +1751,26 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
   }
   throw new Error(dernier === 'quota' ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal' : 'modele IA introuvable');
 }
+// A lancer depuis l'editeur (menu des fonctions > testGemini > Executer) : montre dans le journal
+// la reponse brute de Google pour chaque modele, sans afficher la cle.
+function testGemini() {
+  var cle = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!cle) { Logger.log('Pas de propriete GEMINI_API_KEY dans les proprietes du script.'); return; }
+  Logger.log('Cle trouvee : ' + cle.length + ' caracteres, commence par ' + cle.slice(0, 4) + '...');
+  GEMINI_MODELES.forEach(function (m) {
+    var t0 = Date.now();
+    var rep = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: {'x-goog-api-key': cle, 'Api-Revision': '2026-05-20'},
+      payload: JSON.stringify({model: m, input: [{type: 'text', text: 'Combien de kcal dans une pomme ? Reponds en une phrase.'}],
+        generation_config: {thinking_level: 'low', max_output_tokens: 500}, store: false})
+    });
+    Logger.log(m + ' -> HTTP ' + rep.getResponseCode() + ' en ' + (Date.now() - t0) + ' ms : ' + rep.getContentText().slice(0, 700));
+  });
+  try { Logger.log('Estimation complete : ' + JSON.stringify(estimerPlat_('une assiette de pates bolognaise'))); }
+  catch (e) { Logger.log('Estimation complete : ERREUR ' + e.message); }
+}
+
 function texteGemini_(corps) {
   var t = (corps.steps || []).filter(function (s) { return s.type === 'model_output'; }).map(function (s) {
     return (s.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
