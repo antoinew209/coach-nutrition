@@ -197,8 +197,10 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   du budget, portion normale, et les portions du midi et du soir baissent
   d'autant. Le changement s'applique aussi à la semaine en cours.
 - **En plus** : un petit-déjeuner, une collation ou autre chose pris hors
-  planning se note dans Repas › Aujourd'hui (« ＋ Petit déj, collation… »,
-  calories proposées 400 / 200 / 300, modifiables). Les portions du jour
+  planning se note dans Repas › Aujourd'hui (« ＋ Petit déj, collation… ») :
+  on touche ce qu'on a mangé dans une liste d'aliments courants (une fois par
+  unité), sans connaître les calories ; l'app additionne des valeurs moyennes
+  (`ALIMENTS` dans index.html, « Autre chose » léger/moyen/copieux = 150/300/600). Les portions du jour
   (déjeuner, dîner) baissent d'autant, au plus jusqu'à ×0,5 ; « Retirer »
   annule. Fonctionne hors ligne (envoyé plus tard).
 - Les séances de sport n'ajustent pas les calories (historique seulement).

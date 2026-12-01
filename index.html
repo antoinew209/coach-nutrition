@@ -55,6 +55,12 @@
   .extra-line{display:flex;justify-content:space-between;align-items:center;font-size:0.88rem;padding:8px 0;border-top:1px solid var(--border, #e6ebe4);}
   .extra-line button.link{padding:0;}
   .extra-form{padding-top:8px;}
+  .extra-q{font-size:0.88rem;font-weight:600;margin-bottom:8px;}
+  .food-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .food-chip{border:1px solid var(--border);border-radius:999px;padding:6px 11px;background:#fff;color:var(--text);font-size:0.84rem;width:auto;margin:0;}
+  .food-chip.on{border-color:var(--accent);background:var(--accent);color:#fff;}
+  .extra-hint{font-size:0.78rem;color:var(--muted, #6b7568);margin-top:8px;}
+  .extra-hint button.link{padding:0;font-size:0.78rem;}
   .extra-form .btn-row{display:flex;gap:8px;margin-top:10px;}
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
@@ -590,20 +596,51 @@ function renderToday() {
 // « En plus » : petit-déj, collation ou autre pris hors planning (aujourd'hui) ; le serveur réduit
 // d'autant les portions du jour, comme une séance de sport les agrandit.
 // ---------------------------------------------------------------------------
-var EXTRA_FORM = false;
-var EXTRA_TYPES = {'petit-dej': {label: 'Petit déjeuner', icon: '🥐', kcal: 400}, collation: {label: 'Collation', icon: '🍎', kcal: 200}, autre: {label: 'Autre', icon: '🍽️', kcal: 300}};
+var EXTRA_FORM = false, EXTRA_SEL = {};
+var EXTRA_TYPES = {'petit-dej': {label: 'Petit déjeuner', icon: '🥐'}, collation: {label: 'Collation', icon: '🍎'}, autre: {label: 'En plus', icon: '🍽️'}};
+// Aliments courants avec des calories moyennes : on coche ce qu'on a mangé, sans connaître les kcal.
+var ALIMENTS = [
+  {k: 'croissant', label: 'Croissant', icon: '🥐', kcal: 230},
+  {k: 'painchoc', label: 'Pain au chocolat', icon: '🥐', kcal: 280},
+  {k: 'tartine', label: 'Tartine beurre-confiture', icon: '🍞', kcal: 200},
+  {k: 'cereales', label: 'Bol de céréales', icon: '🥣', kcal: 250},
+  {k: 'oeufs', label: '2 œufs', icon: '🍳', kcal: 160},
+  {k: 'yaourt', label: 'Yaourt', icon: '🥛', kcal: 100},
+  {k: 'fruit', label: 'Fruit', icon: '🍎', kcal: 80},
+  {k: 'noix', label: 'Poignée de noix', icon: '🥜', kcal: 170},
+  {k: 'fromage', label: 'Fromage', icon: '🧀', kcal: 110},
+  {k: 'biscuits', label: 'Biscuits', icon: '🍪', kcal: 200},
+  {k: 'chocolat', label: 'Chocolat (2 carrés)', icon: '🍫', kcal: 110},
+  {k: 'barre', label: 'Barre chocolatée', icon: '🍫', kcal: 230},
+  {k: 'sandwich', label: 'Sandwich', icon: '🥪', kcal: 450},
+  {k: 'cafelait', label: 'Café au lait', icon: '☕', kcal: 90},
+  {k: 'jus', label: 'Jus de fruits', icon: '🧃', kcal: 100},
+  {k: 'soda', label: 'Soda', icon: '🥤', kcal: 140},
+  {k: 'alcool', label: 'Verre de vin ou bière', icon: '🍷', kcal: 140},
+  {k: 'petit', label: 'Autre chose, léger', icon: '🍽️', kcal: 150},
+  {k: 'moyen', label: 'Autre chose, moyen', icon: '🍽️', kcal: 300},
+  {k: 'gros', label: 'Autre chose, copieux', icon: '🍽️', kcal: 600}
+];
+function alimentsChoisis() {
+  return ALIMENTS.filter(function(a){ return EXTRA_SEL[a.k]; });
+}
 function extrasHtml(jour) {
   var liste = ((STATE.week.extras || {})[jour]) || [];
   var h = liste.map(function(x){
     var ty = EXTRA_TYPES[x.type] || EXTRA_TYPES.autre;
-    return '<div class="extra-line"><span>' + ty.icon + ' ' + ty.label + ' · ' + nb(x.kcal) + ' kcal</span>' +
+    return '<div class="extra-line"><span>' + ty.icon + ' ' + esc(x.label || ty.label) + '</span>' +
       '<button class="link" type="button" data-rm-extra="' + esc(x.id) + '">Retirer</button></div>';
   }).join('');
   if (EXTRA_FORM) {
-    h += '<div class="extra-form"><div class="habit-row"><select id="extraType">' +
-      Object.keys(EXTRA_TYPES).map(function(k){ return '<option value="' + k + '">' + EXTRA_TYPES[k].label + '</option>'; }).join('') +
-      '</select><input type="number" id="extraKcal" min="10" max="3000" step="10" value="' + EXTRA_TYPES['petit-dej'].kcal + '"> kcal</div>' +
-      '<div class="btn-row"><button class="primary" type="button" id="extraAdd">Ajouter</button>' +
+    var choisis = alimentsChoisis();
+    h += '<div class="extra-form"><div class="extra-q">Qu\'avez-vous mangé en plus ?</div><div class="food-chips">' +
+      ALIMENTS.map(function(a){
+        var n = EXTRA_SEL[a.k] || 0;
+        return '<button type="button" class="food-chip' + (n ? ' on' : '') + '" data-food="' + a.k + '">' + a.icon + ' ' + esc(a.label) +
+          (n > 1 ? ' <b>×' + n + '</b>' : '') + '</button>';
+      }).join('') + '</div>' +
+      (choisis.length ? '<div class="extra-hint">Touchez encore pour en compter un de plus · <button class="link" type="button" id="extraReset">Tout effacer</button></div>' : '') +
+      '<div class="btn-row"><button class="primary" type="button" id="extraAdd"' + (choisis.length ? '' : ' disabled') + '>Ajouter</button>' +
       '<button class="secondary" type="button" id="extraClose">Fermer</button></div></div>';
   }
   return h;
@@ -612,21 +649,30 @@ function wireExtras(el, jour) {
   var refait = function(result){ if (result) { STATE = result; render(); } };
   var erreur = function(err){ showToast('Erreur : ' + err.message); };
   var open = document.getElementById('addExtra');
-  if (open) open.addEventListener('click', function(){ EXTRA_FORM = true; renderToday(); });
-  var type = document.getElementById('extraType');
-  if (type) type.addEventListener('change', function(){ document.getElementById('extraKcal').value = EXTRA_TYPES[type.value].kcal; });
+  if (open) open.addEventListener('click', function(){ EXTRA_FORM = true; EXTRA_SEL = {}; renderToday(); });
+  el.querySelectorAll('[data-food]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var k = b.getAttribute('data-food');
+      EXTRA_SEL[k] = (EXTRA_SEL[k] || 0) + 1;
+      renderToday();
+    });
+  });
+  var reset = document.getElementById('extraReset');
+  if (reset) reset.addEventListener('click', function(){ EXTRA_SEL = {}; renderToday(); });
   var close = document.getElementById('extraClose');
-  if (close) close.addEventListener('click', function(){ EXTRA_FORM = false; renderToday(); });
+  if (close) close.addEventListener('click', function(){ EXTRA_FORM = false; EXTRA_SEL = {}; renderToday(); });
   var addB = document.getElementById('extraAdd');
   if (addB) addB.addEventListener('click', function(){
-    var kcal = Math.round(Number(document.getElementById('extraKcal').value));
-    if (!(kcal >= 10 && kcal <= 3000)) { showToast('Indiquez les calories (10 à 3 000).'); return; }
-    var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: type.value, kcal: kcal};
+    var choisis = alimentsChoisis();
+    if (!choisis.length) return;
+    var kcal = Math.min(3000, choisis.reduce(function(t, a){ return t + a.kcal * EXTRA_SEL[a.k]; }, 0));
+    var label = choisis.map(function(a){ return a.label + (EXTRA_SEL[a.k] > 1 ? ' ×' + EXTRA_SEL[a.k] : ''); }).join(', ');
+    var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'autre', kcal: kcal, label: label};
     var ex = STATE.week.extras = STATE.week.extras || {};
     (ex[jour] = ex[jour] || []).push(x); // optimiste : affiché tout de suite, même hors ligne
-    EXTRA_FORM = false;
+    EXTRA_FORM = false; EXTRA_SEL = {};
     render();
-    run('addExtra', [jour, x.id, x.type, x.kcal], {queueable:true, queueKey:'extra:' + x.id}).then(refait).catch(erreur);
+    run('addExtra', [jour, x.id, x.type, x.kcal, x.label], {queueable:true, queueKey:'extra:' + x.id}).then(refait).catch(erreur);
   });
   el.querySelectorAll('[data-rm-extra]').forEach(function(b){
     b.addEventListener('click', function(){

@@ -555,11 +555,11 @@ var FUNCTIONS = {
   },
   // Petit-dej, collation ou autre pris hors planning : les portions du jour baissent d'autant.
   // L'identifiant vient de l'app (ajout hors ligne puis suppression possible avant l'envoi).
-  addExtra: function (jour, id, type, kcal) {
+  addExtra: function (jour, id, type, kcal, label) {
     var db = loadDb();
     ensureWeek(db, false);
     if (JOURS.indexOf(jour) < 0) throw new Error('jour inconnu');
-    var x = normalizeExtra_(id, type, kcal);
+    var x = normalizeExtra_(id, type, kcal, label);
     if (!db.week.extras) db.week.extras = {};
     var liste = (db.week.extras[jour] || []).filter(function (y) { return y.id !== x.id; });
     liste.push(x);
@@ -1128,14 +1128,18 @@ function sportFacteurs_(db) {
   return out;
 }
 
-// « En plus » : ce qu'on a mange hors planning un jour donne (type + kcal estimees, modifiables).
+// « En plus » : ce qu'on a mange hors planning un jour donne. L'app propose une liste d'aliments
+// courants (le user ne connait pas les kcal, 01/12) : elle envoie le total estime + le libelle.
 var EXTRA_TYPES = {'petit-dej': 'Petit déjeuner', collation: 'Collation', autre: 'Autre'};
-function normalizeExtra_(id, type, kcal) {
+function normalizeExtra_(id, type, kcal, label) {
   if (!/^[\w-]{4,40}$/.test(String(id))) throw new Error('identifiant invalide');
   if (!EXTRA_TYPES[type]) throw new Error('type inconnu');
   kcal = Math.round(Number(kcal));
   if (!(kcal >= 10 && kcal <= 3000)) throw new Error('calories invalides');
-  return {id: String(id), type: type, kcal: kcal};
+  var x = {id: String(id), type: type, kcal: kcal};
+  label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (label) x.label = label;
+  return x;
 }
 
 // Type de seance a partir du libelle Apple Sante / Garmin / Basic-Fit.
