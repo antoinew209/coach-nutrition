@@ -667,7 +667,7 @@ function mealInfo(jour, slotKey) {
 function mealRow(jour, slotKey) {
   if (absent(STATE.week.weekStart, jour, slotKey)) {
     return '<div class="row-tap row-off" data-open="' + jour + '|' + slotKey + '"><span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
-      '<div class="row-main"><div class="row-name">🚪 Pas à la maison</div></div><span class="chev">›</span></div>';
+      '<div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div></div><span class="chev">›</span></div>';
   }
   var mi = mealInfo(jour, slotKey), sub = [];
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
@@ -869,7 +869,7 @@ function slotJournalHtml(jour, k) {
   var abs = absent(STATE.week.weekStart, jour, k);
   var pliable = logs.length || et || abs, ouvert = REPAS_OUVERTS[jour + '|' + k];
   if (pliable && !ouvert) {
-    var resume = kc ? nb(kc) + ' kcal' : abs ? 'Pas à la maison' : et && et.statut === 'saute' ? 'Pas mangé' : '';
+    var resume = kc ? nb(kc) + ' kcal' : abs ? 'Rien à cuisiner' : et && et.statut === 'saute' ? 'Pas mangé' : '';
     return '<div class="j-slot"><button type="button" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b><span>' + resume + ' ›</span></button></div>';
   }
   var h = '<div class="j-slot">' + (pliable
@@ -877,7 +877,7 @@ function slotJournalHtml(jour, k) {
     : '<div class="j-head"><b>' + label + '</b>' + (kc ? '<span>' + nb(kc) + ' kcal</span>' : '') + '</div>');
   if (actif && STATE.week.plan[jour] && STATE.week.plan[jour][k]) {
     if (absent(STATE.week.weekStart, jour, k)) {
-      h += '<div class="j-st-done">🚪 Pas à la maison · <button class="link" type="button" data-abs-k="' + k + '">Annuler</button></div>';
+      h += '<div class="j-st-done">🍽️ Rien à cuisiner (resto, tout prêt…) · <button class="link" type="button" data-abs-k="' + k + '">Annuler</button></div>';
     } else if (et && et.statut === 'saute') {
       if (!logs.length) h += '<div class="j-st-done">Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
     } else {
@@ -1300,7 +1300,7 @@ function renderPlanning() {
 // Repas de la semaine suivante (préparée dès le vendredi) : en lecture, la fiche montre la recette.
 function rowSuivante(jour, k) {
   var sv = STATE.suivante, m = sv.plan[jour] && sv.plan[jour][k];
-  if (absent(sv.weekStart, jour, k)) return '<div class="row-tap row-off"><span class="slot">' + SLOT_COURT[k] + '</span><div class="row-main"><div class="row-name">🚪 Pas à la maison</div></div></div>';
+  if (absent(sv.weekStart, jour, k)) return '<div class="row-tap row-off"><span class="slot">' + SLOT_COURT[k] + '</span><div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div></div></div>';
   if (!m) return '';
   var n = (sv.personnes && sv.personnes[jour] && sv.personnes[jour][k]) || 1;
   return '<div class="row-tap" data-rec-next="' + m.id + '"><span class="slot">' + SLOT_COURT[k] + '</span>' +
@@ -1378,9 +1378,9 @@ function openMeal(jour, slot, refresh) {
     h += avisHtml(m);
   }
   var abs = absent(STATE.week.weekStart, jour, slot);
-  if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🚪 Pas à la maison</h2>' +
-    '<p class="macro-line">Rien à préparer : ce repas n\'est pas sur la liste de courses.</p>';
-  h += '<div class="btn-col"><button class="' + (abs ? 'primary' : 'secondary') + '" type="button" data-act="absent">' + (abs ? '↩ Finalement à la maison' : '🚪 Pas à la maison pour ce repas') + '</button>' +
+  if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🍽️ Rien à cuisiner</h2>' +
+    '<p class="macro-line">Resto, plat acheté tout prêt, invité… : ce repas n\'est pas sur la liste de courses.</p>';
+  h += '<div class="btn-col"><button class="' + (abs ? 'primary' : 'secondary') + '" type="button" data-act="absent">' + (abs ? '↩ Finalement je cuisine' : '🍽️ Rien à cuisiner (resto, tout prêt…)') + '</button>' +
     (abs ? '</div>' : '') +
     (abs ? '' : '<button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>') +
     (abs ? '' : '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>');
@@ -1731,7 +1731,7 @@ function basculeAbsence(weekStart, jour, k) {
 // Choix repas par repas (demande user 01/12 : on peut être dehors le midi, le soir ou les deux).
 var ABS_LABEL = {'petit-dej': 'Matin', dejeuner: 'Midi', diner: 'Soir', collation: 'Goûter'};
 function absChipsHtml(weekStart, jour) {
-  return '<div class="abs-row"><span>🚪 Pas à la maison :</span>' + slotsActifs().map(function(s){
+  return '<div class="abs-row"><span>🍽️ Rien à cuisiner :</span>' + slotsActifs().map(function(s){
     var on = absent(weekStart, jour, s.key);
     return '<button type="button" class="abs-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-abs="' + weekStart + '|' + jour + '|' + s.key + '">' + ABS_LABEL[s.key] + '</button>';
   }).join('') + '</div>';
