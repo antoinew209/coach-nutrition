@@ -78,10 +78,6 @@
   .ia-thumb{display:block;max-width:100%;max-height:180px;border-radius:12px;margin:6px 0;object-fit:cover;}
   .ia-unit{display:block;font-size:0.8rem;color:var(--muted);margin:10px 0 4px;}
   input.ia-kcal{width:130px;}
-  .row-acts{display:flex;gap:6px;flex:none;}
-  .row-ic{width:38px;height:38px;flex:none;display:inline-flex;align-items:center;justify-content:center;padding:0;margin:0;border:1px solid var(--border);border-radius:10px;background:var(--card);font-size:1.05rem;line-height:1;cursor:pointer;}
-  .row-ic:active{background:var(--accent-light);}
-  .row-ic:disabled{opacity:0.6;}
   .row-off .row-name{color:var(--muted);font-weight:400;}
   .abs-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px;font-size:var(--fs-petit);color:var(--muted);}
   .abs-chip{border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer;}
@@ -672,31 +668,11 @@ function mealRow(jour, slotKey) {
     '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) + (mi.n >= 2 ? ' <span class="duo">👥</span>' : '') : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
     (aTester(mi.meal) ? '<div class="row-sub"><span class="new-tag">✨ Nouveau à tester</span></div>' : '') +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
-    (mi.meal ? '<span class="row-acts"><button type="button" class="row-ic" data-rnd="' + jour + '|' + slotKey + '" aria-label="Un autre plat au hasard">🔀</button>' +
-      '<button type="button" class="row-ic" data-pick="' + jour + '|' + slotKey + '" aria-label="Choisir dans mes recettes">📖</button></span>'
-      : '<span class="chev">›</span>') + '</div>';
+    '<span class="chev">›</span></div>';
 }
 function wireRows(el) {
   el.querySelectorAll('[data-open]').forEach(function(row){
     row.addEventListener('click', function(){ var p = row.getAttribute('data-open').split('|'); openMeal(p[0], p[1]); });
-  });
-  el.querySelectorAll('[data-rnd]').forEach(function(b){
-    b.addEventListener('click', function(e){
-      e.stopPropagation();
-      var p = b.getAttribute('data-rnd').split('|');
-      b.disabled = true; b.textContent = '⏳';
-      run('regenerateMeal', [p[0], p[1]], {queueable:false}).then(function(result){
-        if (result) { STATE = result; render(); showToast('Nouveau plat : ' + ((STATE.week.plan[p[0]] || {})[p[1]] || {}).nom); }
-      }).catch(function(err){ showToast('Erreur : ' + err.message); b.disabled = false; b.textContent = '🔀'; });
-    });
-  });
-  el.querySelectorAll('[data-pick]').forEach(function(b){
-    b.addEventListener('click', function(e){
-      e.stopPropagation();
-      var p = b.getAttribute('data-pick').split('|');
-      PICK = {jour: p[0], slot: p[1], from: currentTab()};
-      showTab('recettes', true);
-    });
   });
 }
 function dayKcal(jour) { return slotsActifs().reduce(function(a, s){ return a + mealInfo(jour, s.key).kcal; }, 0); }
