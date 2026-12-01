@@ -3,12 +3,10 @@
 // usage : node build_apercu.js <repo> <sortie.html>
 const fs = require("fs"), path = require("path");
 const REPO = process.argv[2], OUT = process.argv[3];
-let page = fs.readFileSync(path.join(REPO, "index.html"), "utf8").replace(/
-/g, "
-");
-const code = fs.readFileSync(path.join(REPO, "apps-script/Code.gs"), "utf8").replace(/
-/g, "
-");
+// fins de ligne Windows (CRLF, apres un git revert par exemple) ramenees a LF
+const lf = s => s.replace(/\r\n/g, "\n");
+let page = lf(fs.readFileSync(path.join(REPO, "index.html"), "utf8"));
+const code = lf(fs.readFileSync(path.join(REPO, "apps-script/Code.gs"), "utf8"));
 const rep = (a, b) => { if (page.split(a).length !== 2) throw new Error("introuvable : " + a.slice(0, 60)); page = page.replace(a, b); };
 
 // squelette fourni par l'artefact
