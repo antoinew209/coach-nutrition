@@ -847,7 +847,9 @@ var FUNCTIONS = {
     // Le planning de la semaine n'est PAS regenere ici : avec une pesee automatique chaque matin, il
     // changerait tous les jours (et la liste de courses deja faite avec). Les nouvelles calories
     // s'appliquent a la semaine suivante, ou tout de suite via « Regenerer toute la semaine ».
-    var poids = parseFloat(String(payload.poids == null ? '' : payload.poids).replace(',', '.')); // 76,1 ou "76.1 kg" acceptes
+    var brut = String(payload.poids == null ? '' : payload.poids);
+    var poids = parseFloat(brut.replace(',', '.')); // 76,1 ou "76.1 kg" acceptes
+    if (brut && !poidsOk_(poids)) throw new Error('poids invalide (' + brut.slice(0, 40) + ') : attendu entre ' + POIDS_MIN + ' et ' + POIDS_MAX + ' kg');
     if (poids > 0) {
       poids = Math.round(poids * 10) / 10;
       db.poidsHistory = db.poidsHistory.filter(function (e) { return e.date !== date; });
@@ -1935,6 +1937,25 @@ function getDbFile() {
   return (DB_FILE_ = file);
 }
 
+// Poids plausible pour un adulte. Le 01/12, un Raccourci mal monte a envoye 7,29e31 kg : la pesee
+// est refusee a l'entree, et une valeur absurde deja enregistree est retiree (calories recalculees).
+var POIDS_MIN = 25, POIDS_MAX = 350;
+function poidsOk_(p) { return typeof p === 'number' && p >= POIDS_MIN && p <= POIDS_MAX; }
+function purgePoids_(db) {
+  var avant = db.poidsHistory.length;
+  db.poidsHistory = db.poidsHistory.filter(function (e) { return e && poidsOk_(e.poids); });
+  var st = db.profile && db.profile.stats;
+  if (!st || (db.poidsHistory.length === avant && (st.poids == null || poidsOk_(st.poids)))) return;
+  st.poids = db.poidsHistory.length ? db.poidsHistory[db.poidsHistory.length - 1].poids : null;
+  var recalc = st.poids ? recalcCalories(db.profile) : null;
+  if (recalc) {
+    db.profile.calories = recalc.calories;
+    db.profile.proteinPct = recalc.proteinPct;
+    db.profile.carbPct = recalc.carbPct;
+    db.profile.fatPct = recalc.fatPct;
+  }
+}
+
 function loadDb() {
   var file = getDbFile();
   var text = file.getBlob().getDataAsString();
@@ -1944,6 +1965,7 @@ function loadDb() {
   if (!db.profile) db.profile = defaultDb().profile;
   if (!db.schedule) db.schedule = defaultDb().schedule;
   if (!db.poidsHistory) db.poidsHistory = [];
+  purgePoids_(db);
   if (!db.activityLog) db.activityLog = [];
   db.restrictions = normalizeRestrictions(db.restrictions);
   if (!db.calendar) db.calendar = {auto: false};
