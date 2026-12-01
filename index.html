@@ -820,10 +820,11 @@ function slotJournalHtml(jour, k) {
     if (absent(STATE.week.weekStart, jour, k)) {
       h += '<div class="j-st-done">🚪 Pas à la maison · <button class="link" type="button" data-abs-k="' + k + '">Annuler</button></div>';
     } else if (et && et.statut === 'saute') {
-      h += '<div class="j-st-done">Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
+      if (!logs.length) h += '<div class="j-st-done">Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
     } else {
       h += mealRow(jour, k);
-      if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button><button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button></div>';
+      if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button>' +
+        (logs.length ? '' : '<button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button>') + '</div>';
       else h += '<div class="j-st-done">✓ Mangé · ' + nb(et.kcal) + ' kcal · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
     }
   }
