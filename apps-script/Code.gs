@@ -267,6 +267,89 @@ var FAVORIS = [
 ];
 RECIPES = RECIPES.concat(FAVORIS);
 
+// ---------------------------------------------------------------------------
+// Plats NOUVEAUX a tester (demande du user 01/12 : « des suggestions de nouveautes a tester »),
+// dans l'esprit de ses favoris (riz et cuisines d'Asie, pates, bowls, street food). Valeurs ESTIMEES
+// par portion. Apres degustation : 👍 -> rejoint les favoris, 👎 -> plus jamais propose.
+// ---------------------------------------------------------------------------
+function N_(id, nom, temps, minutes, kcal, p, g, l, ingredients) {
+  var r = F_(id, nom, DD, temps, minutes, kcal, p, g, l, ingredients);
+  r.fav = false;
+  r.nouveau = true;
+  return r;
+}
+var NOUVEAUTES = [
+  N_('nv1', 'Bibimbap au bœuf', 'normal', 25, 640, 40, 75, 18,
+    [I_('Riz', 80, 'g', C_FC), I_('Boeuf hache 5%', 120, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Epinards frais', 60, 'g', C_FL), I_('Carotte', 50, 'g', C_FL), I_('Pousses de soja', 40, 'g', C_FL), I_('Sauce gochujang', 20, 'g', C_EP), I_('Huile de sesame', 5, 'ml', C_EP)]),
+  N_('nv2', 'Poulet teriyaki, riz et brocolis', 'normal', 25, 585, 45, 80, 8,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Brocoli', 150, 'g', C_FL), I_('Sauce soja', 20, 'ml', C_EP), I_('Miel', 15, 'g', C_EP), I_('Graines de sesame', 5, 'g', C_EP)]),
+  N_('nv3', 'Pad thaï aux crevettes', 'normal', 25, 760, 38, 100, 22,
+    [I_('Nouilles de riz', 80, 'g', C_FC), I_('Crevettes', 120, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Pousses de soja', 50, 'g', C_FL), I_('Cacahuetes', 15, 'g', C_EP), I_('Sauce poisson', 10, 'ml', C_EP), I_('Sucre brun', 10, 'g', C_EP), I_('Citron', 0.5, 'pc', C_FL), I_('Oignon nouveau', 20, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP)]),
+  N_('nv4', 'Bò bún au bœuf', 'normal', 30, 620, 38, 75, 16,
+    [I_('Nouilles de riz', 70, 'g', C_FC), I_('Rumsteak', 120, 'g', C_PR), I_('Salade', 40, 'g', C_FL), I_('Carotte', 50, 'g', C_FL), I_('Concombre', 60, 'g', C_FL), I_('Pousses de soja', 40, 'g', C_FL), I_('Cacahuetes', 15, 'g', C_EP), I_('Sauce poisson', 15, 'ml', C_EP), I_('Sucre', 8, 'g', C_EP), I_('Citron', 0.5, 'pc', C_FL), I_('Menthe fraiche', 5, 'g', C_FL)]),
+  N_('nv5', 'Curry vert thaï au poulet et riz', 'normal', 30, 690, 42, 72, 24,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 140, 'g', C_PR), I_('Lait de coco', 100, 'ml', C_EP), I_('Pate de curry', 20, 'g', C_EP), I_('Courgette', 100, 'g', C_FL), I_('Poivron', 60, 'g', C_FL), I_('Sauce poisson', 10, 'ml', C_EP)]),
+  N_('nv6', 'Katsu curry japonais (poulet pané, riz)', 'long', 40, 880, 48, 110, 26,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 140, 'g', C_PR), I_('Chapelure', 30, 'g', C_EP), I_('Oeufs', 0.5, 'pc', C_CO), I_('Farine', 15, 'g', C_FC), I_('Huile de friture', 20, 'ml', C_EP), I_('Roux de curry japonais', 25, 'g', C_EP), I_('Carotte', 60, 'g', C_FL), I_('Pomme de terre', 80, 'g', C_FL), I_('Oignon', 50, 'g', C_FL)]),
+  N_('nv7', 'Donburi de saumon teriyaki', 'normal', 20, 700, 42, 75, 24,
+    [I_('Riz a sushi', 80, 'g', C_FC), I_('Pave de saumon', 130, 'g', C_PR), I_('Sauce soja', 20, 'ml', C_EP), I_('Miel', 10, 'g', C_EP), I_('Edamame', 50, 'g', C_FL), I_('Graines de sesame', 5, 'g', C_EP)]),
+  N_('nv8', 'Bulgogi de bœuf et riz', 'normal', 25, 640, 40, 80, 14,
+    [I_('Riz', 80, 'g', C_FC), I_('Rumsteak', 140, 'g', C_PR), I_('Sauce soja', 25, 'ml', C_EP), I_('Sucre brun', 10, 'g', C_EP), I_('Huile de sesame', 5, 'ml', C_EP), I_('Ail', 1, 'gousse', C_FL), I_('Oignon', 60, 'g', C_FL), I_('Oignon nouveau', 15, 'g', C_FL), I_('Graines de sesame', 5, 'g', C_EP)]),
+  N_('nv9', 'Udon sautés au poulet', 'rapide', 15, 560, 40, 70, 10,
+    [I_('Nouilles udon', 200, 'g', C_FC), I_('Blanc de poulet', 120, 'g', C_PR), I_('Poivron', 60, 'g', C_FL), I_('Champignons', 60, 'g', C_FL), I_('Sauce soja', 20, 'ml', C_EP), I_('Sauce huitre', 10, 'ml', C_EP), I_('Huile de sesame', 5, 'ml', C_EP)]),
+  N_('nv10', 'Riz cantonais aux crevettes', 'rapide', 20, 640, 38, 72, 20,
+    [I_('Riz', 80, 'g', C_FC), I_('Crevettes', 100, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Petits pois', 50, 'g', C_SU), I_('Jambon blanc', 40, 'g', C_PR), I_('Oignon nouveau', 15, 'g', C_FL), I_('Sauce soja', 10, 'ml', C_EP), I_('Huile olive', 10, 'ml', C_EP)]),
+  N_('nv11', 'Porc au caramel vietnamien et riz', 'long', 45, 700, 35, 85, 22,
+    [I_('Riz', 80, 'g', C_FC), I_('Echine de porc', 150, 'g', C_PR), I_('Sucre', 20, 'g', C_EP), I_('Sauce poisson', 15, 'ml', C_EP), I_('Oignon', 50, 'g', C_FL), I_('Ail', 1, 'gousse', C_FL)]),
+  N_('nv12', 'Banh mi au poulet citronnelle', 'rapide', 20, 610, 40, 70, 18,
+    [I_('Baguette', 120, 'g', C_FC), I_('Blanc de poulet', 120, 'g', C_PR), I_('Citronnelle', 1, 'tige', C_FL), I_('Carotte', 40, 'g', C_FL), I_('Concombre', 40, 'g', C_FL), I_('Coriandre fraiche', 5, 'g', C_FL), I_('Mayonnaise', 15, 'g', C_EP), I_('Sriracha', 5, 'g', C_EP)]),
+  N_('nv13', 'Saumon au miso, riz et edamame', 'normal', 25, 640, 42, 65, 22,
+    [I_('Riz', 70, 'g', C_FC), I_('Pave de saumon', 130, 'g', C_PR), I_('Pate miso', 15, 'g', C_EP), I_('Miel', 5, 'g', C_EP), I_('Edamame', 60, 'g', C_FL)]),
+  N_('nv14', 'Ramen shoyu maison au poulet', 'normal', 30, 600, 48, 68, 12,
+    [I_('Nouilles ramen', 90, 'g', C_FC), I_('Blanc de poulet', 120, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Bouillon de volaille', 400, 'ml', C_EP), I_('Sauce soja', 20, 'ml', C_EP), I_('Oignon nouveau', 15, 'g', C_FL), I_('Champignons', 50, 'g', C_FL), I_('Epinards frais', 40, 'g', C_FL)]),
+  N_('nv15', 'Orecchiette brocoli et saucisse', 'rapide', 20, 720, 34, 82, 26,
+    [I_('Pates', 100, 'g', C_FC), I_('Chair a saucisse', 80, 'g', C_PR), I_('Brocoli', 150, 'g', C_FL), I_('Ail', 1, 'gousse', C_FL), I_('Parmesan', 15, 'g', C_CO), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nv16', 'Risotto citron et crevettes', 'normal', 30, 600, 35, 70, 16,
+    [I_('Riz arborio', 80, 'g', C_FC), I_('Crevettes', 120, 'g', C_PR), I_('Parmesan', 15, 'g', C_CO), I_('Beurre', 10, 'g', C_CO), I_('Citron', 0.5, 'pc', C_FL), I_('Oignon', 40, 'g', C_FL), I_('Bouillon de volaille', 300, 'ml', C_EP)]),
+  N_('nv17', 'Pâtes alla norma (aubergines, ricotta)', 'normal', 30, 670, 22, 90, 24,
+    [I_('Pates', 100, 'g', C_FC), I_('Aubergine', 200, 'g', C_FL), I_('Tomates concassees', 150, 'g', C_EP), I_('Ricotta', 50, 'g', C_CO), I_('Huile olive', 15, 'ml', C_EP), I_('Basilic frais', 5, 'g', C_FL)]),
+  N_('nv18', 'Gnocchis alla sorrentina', 'normal', 25, 625, 22, 90, 18,
+    [I_('Gnocchis', 250, 'g', C_FC), I_('Sauce tomate', 120, 'g', C_EP), I_('Mozzarella', 60, 'g', C_CO), I_('Basilic frais', 5, 'g', C_FL), I_('Parmesan', 10, 'g', C_CO)]),
+  N_('nv19', 'Penne arrabbiata au poulet', 'rapide', 20, 640, 48, 80, 14,
+    [I_('Pates', 100, 'g', C_FC), I_('Blanc de poulet', 120, 'g', C_PR), I_('Tomates concassees', 150, 'g', C_EP), I_('Ail', 1, 'gousse', C_FL), I_('Huile olive', 10, 'ml', C_EP), I_('Parmesan', 10, 'g', C_CO)]),
+  N_('nv20', 'Salade César au poulet', 'rapide', 15, 560, 50, 22, 30,
+    [I_('Salade', 120, 'g', C_FL), I_('Blanc de poulet', 150, 'g', C_PR), I_('Parmesan', 20, 'g', C_CO), I_('Croutons', 25, 'g', C_EP), I_('Sauce Cesar', 30, 'g', C_EP)]),
+  N_('nv21', 'Souvlaki de poulet, pita et tzatziki', 'normal', 30, 620, 52, 55, 20,
+    [I_('Pain pita', 1, 'pc', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Yaourt grec', 80, 'g', C_CO), I_('Concombre', 60, 'g', C_FL), I_('Tomate', 80, 'g', C_FL), I_('Oignon rouge', 20, 'g', C_FL), I_('Huile olive', 10, 'ml', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+  N_('nv22', 'Bowl mexicain (riz, poulet, haricots noirs, avocat)', 'normal', 25, 670, 45, 80, 18,
+    [I_('Riz', 70, 'g', C_FC), I_('Blanc de poulet', 120, 'g', C_PR), I_('Haricots noirs', 80, 'g', C_EP), I_('Mais', 50, 'g', C_EP), I_('Avocat', 0.5, 'pc', C_FL), I_('Sauce salsa', 40, 'g', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+  N_('nv23', 'Quesadillas poulet-cheddar', 'rapide', 15, 660, 45, 58, 26,
+    [I_('Tortilla ble', 2, 'pc', C_FC), I_('Blanc de poulet', 100, 'g', C_PR), I_('Cheddar', 40, 'g', C_CO), I_('Poivron', 50, 'g', C_FL), I_('Oignon rouge', 20, 'g', C_FL), I_('Sauce salsa', 30, 'g', C_EP)]),
+  N_('nv24', 'Fajitas de bœuf', 'rapide', 20, 620, 42, 60, 20,
+    [I_('Tortilla ble', 2, 'pc', C_FC), I_('Rumsteak', 130, 'g', C_PR), I_('Poivron', 100, 'g', C_FL), I_('Oignon', 60, 'g', C_FL), I_('Epices fajitas', 5, 'g', C_EP), I_('Yaourt grec', 40, 'g', C_CO), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nv25', 'Burger de poulet croustillant maison', 'normal', 30, 720, 48, 65, 26,
+    [I_('Pain burger', 1, 'pc', C_FC), I_('Blanc de poulet', 130, 'g', C_PR), I_('Chapelure', 25, 'g', C_EP), I_('Oeufs', 0.5, 'pc', C_CO), I_('Salade', 20, 'g', C_FL), I_('Tomate', 40, 'g', C_FL), I_('Sauce burger', 20, 'g', C_EP), I_('Cheddar', 20, 'g', C_CO), I_('Huile de friture', 10, 'ml', C_EP)]),
+  N_('nv26', 'Shakshuka et pain pita', 'normal', 25, 670, 32, 60, 32,
+    [I_('Oeufs', 3, 'pc', C_CO), I_('Tomates concassees', 250, 'g', C_EP), I_('Poivron', 100, 'g', C_FL), I_('Oignon', 50, 'g', C_FL), I_('Feta', 30, 'g', C_CO), I_('Pain pita', 1, 'pc', C_FC), I_('Huile olive', 10, 'ml', C_EP)]),
+  N_('nv27', 'Poulet tikka masala et riz basmati', 'long', 40, 720, 50, 80, 18,
+    [I_('Riz', 80, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Yaourt grec', 50, 'g', C_CO), I_('Pate tikka masala', 30, 'g', C_EP), I_('Tomates concassees', 100, 'g', C_EP), I_('Creme fraiche', 30, 'g', C_CO), I_('Oignon', 50, 'g', C_FL)]),
+  N_('nv28', 'Saumon en croûte de sésame et nouilles soba', 'normal', 25, 650, 42, 62, 26,
+    [I_('Nouilles soba', 80, 'g', C_FC), I_('Pave de saumon', 130, 'g', C_PR), I_('Graines de sesame', 10, 'g', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Brocoli', 100, 'g', C_FL)]),
+  N_('nv29', 'Okonomiyaki (crêpe japonaise au chou)', 'normal', 30, 740, 28, 60, 40,
+    [I_('Farine', 60, 'g', C_FC), I_('Oeufs', 2, 'pc', C_CO), I_('Chou blanc', 200, 'g', C_FL), I_('Poitrine de porc', 50, 'g', C_PR), I_('Mayonnaise', 15, 'g', C_EP), I_('Sauce okonomiyaki', 20, 'g', C_EP)]),
+  N_('nv30', 'Pokébowl de thon mi-cuit', 'rapide', 20, 670, 45, 78, 20,
+    [I_('Riz a sushi', 80, 'g', C_FC), I_('Thon frais', 130, 'g', C_PR), I_('Avocat', 0.5, 'pc', C_FL), I_('Edamame', 50, 'g', C_FL), I_('Concombre', 50, 'g', C_FL), I_('Sauce soja', 15, 'ml', C_EP), I_('Graines de sesame', 5, 'g', C_EP), I_('Mayonnaise', 10, 'g', C_EP)]),
+  N_('nv31', 'Tartare de saumon avocat-mangue et riz', 'rapide', 20, 640, 35, 62, 27,
+    [I_('Riz', 60, 'g', C_FC), I_('Saumon frais', 130, 'g', C_PR), I_('Avocat', 0.5, 'pc', C_FL), I_('Mangue surgelee', 80, 'g', C_FL), I_('Citron', 0.5, 'pc', C_FL), I_('Sauce soja', 10, 'ml', C_EP)]),
+  N_('nv32', 'Crevettes ail et beurre, riz jasmin', 'rapide', 15, 570, 38, 70, 14,
+    [I_('Riz', 80, 'g', C_FC), I_('Crevettes', 150, 'g', C_PR), I_('Beurre', 15, 'g', C_CO), I_('Ail', 2, 'gousse', C_FL), I_('Citron', 0.5, 'pc', C_FL), I_('Haricots verts', 100, 'g', C_FL)]),
+  N_('nv33', 'Bœuf sauté aux brocolis et riz', 'rapide', 20, 600, 42, 75, 12,
+    [I_('Riz', 80, 'g', C_FC), I_('Rumsteak', 130, 'g', C_PR), I_('Brocoli', 150, 'g', C_FL), I_('Sauce huitre', 20, 'ml', C_EP), I_('Sauce soja', 10, 'ml', C_EP), I_('Fecule de mais', 5, 'g', C_EP), I_('Ail', 1, 'gousse', C_FL)]),
+  N_('nv34', 'Nouilles dan dan au bœuf', 'rapide', 20, 680, 40, 75, 22,
+    [I_('Nouilles ramen', 90, 'g', C_FC), I_('Boeuf hache 5%', 100, 'g', C_PR), I_('Tahine', 20, 'g', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Epinards frais', 50, 'g', C_FL), I_('Oignon nouveau', 15, 'g', C_FL)])
+];
+RECIPES = RECIPES.concat(NOUVEAUTES);
+
 var MEAL_SLOTS = [
   {key:'petit-dej', type:'petit-dej', part:0.25},
   {key:'dejeuner', type:'dejeuner', part:0.35},
@@ -330,7 +413,13 @@ var INGREDIENT_TAGS = {
   'Rumsteak': ['viande'], 'Jambon iberique': ['viande'], 'Chicken wings': ['viande'], 'Jambon blanc': ['viande'],
   'Saucisses a la citronnelle': ['viande'], 'Saucisses de Strasbourg': ['viande'], 'Guanciale': ['viande'],
   'Hauts de cuisse de poulet': ['viande'],
-  'Salade Delhaize American Style': ['viande', 'oeufs', 'lait', 'gluten'], 'Salade Delhaize Kip Curry': ['viande', 'oeufs', 'lait', 'gluten']
+  'Salade Delhaize American Style': ['viande', 'oeufs', 'lait', 'gluten'], 'Salade Delhaize Kip Curry': ['viande', 'oeufs', 'lait', 'gluten'],
+  // --- ingredients des plats nouveaux (01/12) ---
+  'Cacahuetes': ['arachides'], 'Roux de curry japonais': ['gluten'], 'Nouilles udon': ['gluten'], 'Nouilles ramen': ['gluten'],
+  'Nouilles soba': ['gluten'], 'Pate miso': ['soja'], 'Bouillon de volaille': ['viande'], 'Chair a saucisse': ['viande'],
+  'Echine de porc': ['viande'], 'Poitrine de porc': ['viande'], 'Ricotta': ['lait'], 'Croutons': ['gluten'],
+  'Sauce Cesar': ['lait', 'oeufs', 'poisson'], 'Pain pita': ['gluten'], 'Sauce okonomiyaki': ['gluten', 'soja'],
+  'Thon frais': ['poisson'], 'Pate tikka masala': ['lait']
 };
 var REGIME_EXCLUT = {
   omnivore: [],
@@ -481,6 +570,29 @@ var FUNCTIONS = {
     db.week.plan[jour][slotKey] = PLAT_SLOTS.indexOf(slotKey) >= 0
       ? avecPortion_(r, portionPour_(r, targetKcalFor(db.profile, slotKey))) : r;
     rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  // Avis sur un plat goute : 'aime' (rejoint les favoris), 'pas' (plus jamais propose ; s'il est
+  // encore prevu aujourd'hui ou plus tard dans la semaine, il est remplace), '' (efface l'avis).
+  noteRecette: function (recipeId, avis) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    if (!RECIPES.some(function (r) { return r.id === recipeId; })) throw new Error('recette inconnue');
+    if (['aime', 'pas', ''].indexOf(avis) < 0) throw new Error('avis inconnu');
+    if (!db.gouts) db.gouts = {};
+    if (avis) db.gouts[recipeId] = avis; else delete db.gouts[recipeId];
+    if (avis === 'pas') {
+      var idx = todayIndex_(), change = false;
+      JOURS.forEach(function (j, i) {
+        if (i < idx) return;
+        slotsActifs_(db.profile).forEach(function (s) {
+          var m = db.week.plan[j][s.key];
+          if (m && m.id === recipeId) { regenSlot_(db, j, s.key); change = true; }
+        });
+      });
+      if (change) rebuildList_(db);
+    }
     saveDb(db);
     return getSnapshot(db);
   },
@@ -743,8 +855,11 @@ function scoreRecipe(r, targetKcal, objectif) {
 }
 
 function ctx_(db) {
-  return {objectif: db.profile.objectif, restrictions: db.restrictions, recent: recentMap_(db)};
+  return {objectif: db.profile.objectif, restrictions: db.restrictions, recent: recentMap_(db), gouts: db.gouts || {}, essais: db.essais || {}};
 }
+
+// Plat « aime » : un favori de la liste du user, ou un plat goute et note 👍 (01/12).
+function aime_(r, gouts) { return !!(r && (r.fav || (gouts && gouts[r.id] === 'aime'))); }
 
 // ---------------------------------------------------------------------------
 // Dejeuner et diner (choix de l'utilisateur, 30/11) : uniquement ses plats favoris (les recettes
@@ -770,11 +885,11 @@ function avecPortion_(r, p) {
 }
 
 // Recettes du type pour ce repas, restrictions appliquees (favoris d'abord au dejeuner/diner).
-function candidatsRepas_(slotKey, restrictions) {
+function candidatsRepas_(slotKey, restrictions, gouts) {
   var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
-  var allowed = recipesFor(slot.type).filter(function (r) { return recipeAllowed(r, restrictions); });
+  var allowed = recipesFor(slot.type).filter(function (r) { return recipeAllowed(r, restrictions) && !(gouts && gouts[r.id] === 'pas'); });
   if (PLAT_SLOTS.indexOf(slotKey) >= 0) {
-    var favs = allowed.filter(function (r) { return r.fav; });
+    var favs = allowed.filter(function (r) { return aime_(r, gouts); });
     if (favs.length) return favs;
   }
   return allowed;
@@ -800,7 +915,7 @@ function idsDuPlan_(plan) {
 function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId, ctx) {
   ctx = ctx || {};
   var maxOrder = TEMPS_ORDER[dayTemps] != null ? TEMPS_ORDER[dayTemps] : 2;
-  var allowed = candidatsRepas_(slotKey, ctx.restrictions);
+  var allowed = candidatsRepas_(slotKey, ctx.restrictions, ctx.gouts);
   if (allowed.length === 0) return null;
   var others = allowed.filter(function (r) { return r.id !== excludeId; });
   if (others.length > 0) allowed = others;
@@ -828,10 +943,11 @@ function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId, ctx) {
   return avecPortion_(pool[i], portionPour_(pool[i], targetKcal));
 }
 
-function generatePlan(schedule, profile, restrictions, recent) {
+function generatePlan(schedule, profile, restrictions, recent, extra) {
   var plan = {};
   var used = {}; // un plat ne revient pas dans la semaine, meme s'il sert au dejeuner comme au diner
-  var ctx = {objectif: profile.objectif, restrictions: restrictions, recent: recent || {}};
+  extra = extra || {};
+  var ctx = {objectif: profile.objectif, restrictions: restrictions, recent: recent || {}, gouts: extra.gouts || {}, essais: extra.essais || {}};
   JOURS.forEach(function (jour) {
     var dayTemps = schedule[jour] || 'normal';
     plan[jour] = {};
@@ -842,7 +958,78 @@ function generatePlan(schedule, profile, restrictions, recent) {
       if (pick) used[pick.id] = true;
     });
   });
+  ajouteNouveautes_(plan, schedule, profile, used, ctx, nbNouveautes_(profile));
   return plan;
+}
+
+// ---------------------------------------------------------------------------
+// Nouveautes a tester (01/12) : chaque semaine, quelques dejeuners/diners (2 par defaut, reglable
+// 0-4) sont remplaces par un plat jamais note, choisi au plus pres des gouts du user : un plat dont
+// les ingredients reviennent souvent dans ses favoris a plus de chances (« selon ce que j'aime »),
+// un plat deja propose sans avoir ete note en a moins. 👍 -> favori, 👎 -> plus jamais propose.
+// ---------------------------------------------------------------------------
+var NOUVEAUTES_DEFAUT = 2, NOUVEAUTES_MAX = 4;
+function nbNouveautes_(profile) {
+  var n = profile && profile.nouveautes;
+  return n == null ? NOUVEAUTES_DEFAUT : n;
+}
+
+// Part des plats aimes (dejeuner/diner) qui contiennent chaque ingredient.
+function profilGout_(gouts) {
+  var freq = {}, n = 0;
+  RECIPES.forEach(function (r) {
+    if (!aime_(r, gouts) || !(r.types || [r.type]).some(function (t) { return PLAT_SLOTS.indexOf(t) >= 0; })) return;
+    n++;
+    var vu = {};
+    r.ingredients.forEach(function (i) { if (!vu[i.nom]) { vu[i.nom] = true; freq[i.nom] = (freq[i.nom] || 0) + 1; } });
+  });
+  for (var k in freq) freq[k] /= n || 1;
+  return freq;
+}
+
+function similarite_(r, freq) {
+  if (!r.ingredients.length) return 0;
+  return r.ingredients.reduce(function (a, i) { return a + (freq[i.nom] || 0); }, 0) / r.ingredients.length;
+}
+
+function pickNouveaute_(slotKey, dayTemps, targetKcal, usedIds, ctx) {
+  var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
+  var gouts = ctx.gouts || {}, essais = ctx.essais || {};
+  var pool = recipesFor(slot.type).filter(function (r) {
+    return !aime_(r, gouts) && !gouts[r.id] && !usedIds[r.id] && recipeAllowed(r, ctx.restrictions);
+  });
+  if (!pool.length) return null;
+  var maxOrder = TEMPS_ORDER[dayTemps] != null ? TEMPS_ORDER[dayTemps] : 2;
+  var vite = pool.filter(function (r) { return TEMPS_ORDER[r.temps] <= maxOrder; });
+  if (vite.length) pool = vite;
+  var dansBornes = pool.filter(function (r) { var x = targetKcal / r.kcal; return x >= PORTION_MIN && x <= PORTION_MAX; });
+  if (dansBornes.length) pool = dansBornes;
+  if (!ctx.freq) ctx.freq = profilGout_(gouts);
+  var poids = pool.map(function (r) {
+    return (r.nouveau ? 1 : 0.4) * (0.3 + 3 * similarite_(r, ctx.freq)) / (1 + (essais[r.id] || 0));
+  });
+  var total = poids.reduce(function (a, b) { return a + b; }, 0), x = RANDOM_() * total, i = 0;
+  while (i < pool.length - 1 && x >= poids[i]) { x -= poids[i]; i++; }
+  var c = avecPortion_(pool[i], portionPour_(pool[i], targetKcal));
+  c.essai = true;
+  return c;
+}
+
+// Remplace n dejeuners/diners de la semaine (jours differents, tires au sort) par des nouveautes.
+function ajouteNouveautes_(plan, schedule, profile, used, ctx, n) {
+  var slots = PLAT_SLOTS.filter(function (k) { return estActif_(profile, k); });
+  if (!n || !slots.length) return;
+  var jours = JOURS.slice();
+  for (var i = jours.length - 1; i > 0; i--) { var j = Math.floor(RANDOM_() * (i + 1)), t = jours[i]; jours[i] = jours[j]; jours[j] = t; }
+  jours.slice(0, n).forEach(function (jour, idx) {
+    var k = slots[(idx + Math.floor(RANDOM_() * 2)) % slots.length];
+    var nv = pickNouveaute_(k, schedule[jour] || 'normal', targetKcalFor(profile, k), used, ctx);
+    if (!nv) return;
+    var avant = plan[jour][k];
+    if (avant) delete used[avant.id];
+    plan[jour][k] = nv;
+    used[nv.id] = true;
+  });
 }
 
 // Recalcule un repas de la semaine en cours (en evitant les recettes deja ailleurs dans la semaine).
@@ -867,12 +1054,12 @@ function repairPlan_(db) {
 }
 
 // Nombre de recettes compatibles avec les restrictions, par repas (affiche dans l'onglet Profil).
-function compatCounts_(restrictions, profile) {
+function compatCounts_(restrictions, profile, gouts) {
   var out = {};
   slotsActifs_(profile).forEach(function (slot) {
     // au dejeuner/diner : vos plats favoris (les recettes generiques ne servent qu'en secours)
     var all = recipesFor(slot.type);
-    if (PLAT_SLOTS.indexOf(slot.key) >= 0) all = all.filter(function (r) { return r.fav; });
+    if (PLAT_SLOTS.indexOf(slot.key) >= 0) all = all.filter(function (r) { return aime_(r, gouts); });
     out[slot.key] = {ok: all.filter(function (r) { return recipeAllowed(r, restrictions); }).length, total: all.length};
   });
   return out;
@@ -1005,7 +1192,10 @@ function ensureWeek(db, force) {
     }
     // plats de la semaine qui se termine (ou du planning qu'on regenere) : moins de chances de revenir
     if (db.week && db.week.plan) db.recent = force ? (db.recent || []).concat(idsDuPlan_(db.week.plan)) : idsDuPlan_(db.week.plan);
-    var plan = generatePlan(schedule, db.profile, db.restrictions, recentMap_(db));
+    var plan = generatePlan(schedule, db.profile, db.restrictions, recentMap_(db), {gouts: db.gouts, essais: db.essais});
+    // nouveautes proposees : moins de chances de revenir si elles ne sont pas notees
+    if (!db.essais) db.essais = {};
+    JOURS.forEach(function (j) { PLAT_SLOTS.forEach(function (k) { var m = plan[j][k]; if (m && m.essai) db.essais[m.id] = (db.essais[m.id] || 0) + 1; }); });
     var personnes = defaultPersonnes(db);
     var oldList = force ? null : (db.week && db.week.shoppingList);
     // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
@@ -1031,7 +1221,7 @@ function migrePlan_(db) {
     PLAT_SLOTS.forEach(function (k) {
       var m = db.week.plan[j][k];
       if (m && m.fav && m.portion) return;
-      var favs = candidatsRepas_(k, db.restrictions).filter(function (r) { return r.fav; });
+      var favs = candidatsRepas_(k, db.restrictions, db.gouts).filter(function (r) { return aime_(r, db.gouts); });
       if (!favs.length) return;
       if (m && m.fav) { db.week.plan[j][k] = avecPortion_(m, portionPour_(m, targetKcalFor(db.profile, k))); change = true; return; }
       regenSlot_(db, j, k);
@@ -1183,8 +1373,10 @@ function normalizeProfile(p) {
   // on les memorise pour ne pas avoir a les resaisir a chaque fois.
   var stats = p.stats || {};
   var repas = REPAS_OPTION.filter(function (k) { return Array.isArray(p.repas) && p.repas.indexOf(k) >= 0; });
+  var nv = Number(p.nouveautes);
+  var nouveautes = (p.nouveautes == null || p.nouveautes === '' || isNaN(nv)) ? NOUVEAUTES_DEFAUT : Math.max(0, Math.min(NOUVEAUTES_MAX, Math.round(nv)));
   return {
-    calories: calories, proteinPct: proteinPct, carbPct: carbPct, fatPct: fatPct, objectif: objectif, repas: repas,
+    calories: calories, proteinPct: proteinPct, carbPct: carbPct, fatPct: fatPct, objectif: objectif, repas: repas, nouveautes: nouveautes,
     stats: {
       sexe: (stats.sexe === 'femme') ? 'femme' : 'homme',
       age: Number(stats.age) || null,
@@ -1232,7 +1424,8 @@ function getSnapshot(db) {
     poidsHistory: db.poidsHistory || [],
     activityLog: db.activityLog || [],
     restrictions: db.restrictions,
-    compat: compatCounts_(db.restrictions, db.profile),
+    compat: compatCounts_(db.restrictions, db.profile, db.gouts),
+    gouts: db.gouts || {},
     calendar: db.calendar,
     notifs: db.notifs,
     sportHabits: db.sportHabits,

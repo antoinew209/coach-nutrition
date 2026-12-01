@@ -65,6 +65,10 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .new-tag{display:inline-block;font-size:0.72rem;font-weight:600;color:#8a5a00;background:#fff3d6;border-radius:999px;padding:1px 8px;}
+  .avis-row{display:flex;gap:8px;}
+  .avis-row .avis{flex:1;border:1px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:9px 6px;font-size:0.88rem;cursor:pointer;margin:0;}
+  .avis-row .avis.on{border-color:var(--accent);background:var(--accent-light);font-weight:600;}
   button.link{background:none;border:none;color:var(--accent);font-size:0.82rem;padding:8px 0 0;cursor:pointer;font-weight:600;}
   .sport-mini{display:flex;justify-content:space-between;align-items:center;font-size:0.9rem;}
   .sport-mini button.link{padding:0;}
@@ -212,6 +216,7 @@
     <input type="search" id="recSearch" placeholder="Chercher un plat ou un ingrédient…" autocomplete="off">
     <div class="filters" id="recFilters">
       <button type="button" data-f="plats" class="active">Mes plats</button>
+      <button type="button" data-f="nouveaux">✨ À tester</button>
       <button type="button" data-f="petit-dej">Petit-déj</button>
       <button type="button" data-f="collation">Collations</button>
       <button type="button" data-f="tout">Tout</button>
@@ -258,6 +263,11 @@
       <label>Je prends aussi</label>
       <label class="check-row"><input type="checkbox" id="fRepasPdj"> un petit déjeuner</label>
       <label class="check-row"><input type="checkbox" id="fRepasColl"> une collation</label>
+      <label for="fNouveautes">Plats nouveaux à tester</label>
+      <select id="fNouveautes">
+        <option value="0">Aucun</option><option value="1">1 par semaine</option><option value="2">2 par semaine</option>
+        <option value="3">3 par semaine</option><option value="4">4 par semaine</option>
+      </select>
       <div class="macro-line" id="moiLine"></div>
       <button class="primary" id="saveMoiBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
@@ -541,6 +551,11 @@ function slotsActifs() {
   return SLOTS.filter(function(s){ return (s.key !== 'petit-dej' && s.key !== 'collation') || r.indexOf(s.key) >= 0; });
 }
 function slotLabel(k) { return SLOTS.filter(function(s){ return s.key === k; })[0].label; }
+// Gouts (01/12) : un plat aime = favori de la liste ou plat goute et note 👍 ; un plat nouveau non
+// note est « à tester ». 👎 = plus jamais propose.
+function avis(r) { return r ? ((STATE.gouts || {})[r.id] || '') : ''; }
+function aime(r) { return !!(r && (r.fav || avis(r) === 'aime')); }
+function aTester(r) { return !!(r && (r.essai || r.nouveau) && !aime(r) && !avis(r)); }
 function mealInfo(jour, slotKey) {
   var meal = STATE.week.plan[jour] && STATE.week.plan[jour][slotKey];
   var n = (STATE.week.personnes && STATE.week.personnes[jour] && STATE.week.personnes[jour][slotKey]) || 1;
@@ -557,6 +572,7 @@ function mealRow(jour, slotKey) {
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
     '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) + (mi.n >= 2 ? ' <span class="duo">👥</span>' : '') : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
+    (aTester(mi.meal) ? '<div class="row-sub"><span class="new-tag">✨ Nouveau à tester</span></div>' : '') +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
     '<span class="chev">›</span></div>';
 }
@@ -761,18 +777,21 @@ function openMeal(jour, slot, refresh) {
     h += '<h2>' + esc(m.nom) + '</h2>';
     h += '<div class="kpi">' + nb(m.kcal * k) + ' kcal · ' + Math.round(m.proteines * k) + ' g de protéines · ' + m.minutes + ' min</div>';
     if (mi.px !== 1) h += '<div class="macro-line" style="margin-top:2px;">Votre portion : ×' + facteurTxt(mi.px) + ' de la recette</div>';
+    if (aTester(m)) h += '<div class="macro-line"><span class="new-tag">✨ Nouveau à tester</span></div>';
     if (mi.n >= 2) h += partageTxt(mi.n, k, mi.pp);
     h += '<h4>Convives</h4><div class="stepper"><button type="button" data-pers="-1" aria-label="Une personne de moins">−</button><b>' + mi.n + ' personne' + (mi.n > 1 ? 's' : '') +
       '</b><button type="button" data-pers="1" aria-label="Une personne de plus">+</button></div>';
     h += '<h4>À préparer' + (mi.n > 1 ? ' pour ' + mi.n : '') + '</h4><ul class="ing-list">' + m.ingredients.map(function(i){
       return '<li><span>' + esc(joli(i.nom)) + '</span><span>' + fmtQte(i.qte * mi.portionsTotal, i.unite) + '</span></li>';
     }).join('') + '</ul>';
+    h += avisHtml(m);
   }
   h += '<div class="btn-col"><button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>' +
     '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>';
   var body = document.getElementById('sheetBody'), top = refresh ? document.querySelector('.sheet').scrollTop : 0;
   openSheet(h);
   if (refresh) document.querySelector('.sheet').scrollTop = top;
+  if (m) wireAvis(m, function(){ if (SHEET && SHEET.kind === 'meal') openMeal(jour, slot, true); });
   body.querySelectorAll('[data-pers]').forEach(function(b){
     b.addEventListener('click', function(){
       var n = Math.max(1, Math.min(8, mi.n + Number(b.getAttribute('data-pers'))));
@@ -799,6 +818,30 @@ function openMeal(jour, slot, refresh) {
   });
 }
 
+function avisHtml(r) {
+  if (!r || r.fav) return '';
+  var a = avis(r);
+  return '<h4>' + (a ? 'Votre avis' : 'Vous avez goûté ?') + '</h4><div class="avis-row">' +
+    '<button type="button" class="avis' + (a === 'aime' ? ' on' : '') + '" data-avis="aime">👍 J\'aime</button>' +
+    '<button type="button" class="avis' + (a === 'pas' ? ' on' : '') + '" data-avis="pas">👎 Pas pour moi</button></div>' +
+    '<div class="macro-line">' + (a === 'aime' ? 'Ajouté à vos plats : il reviendra dans les prochaines semaines.' :
+      a === 'pas' ? 'Ne sera plus proposé.' : '👍 l\'ajoute à vos plats, 👎 ne le propose plus.') + '</div>';
+}
+function wireAvis(r, apres) {
+  document.querySelectorAll('#sheetBody [data-avis]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var v = b.getAttribute('data-avis'), nv = avis(r) === v ? '' : v;
+      STATE.gouts = STATE.gouts || {};
+      if (nv) STATE.gouts[r.id] = nv; else delete STATE.gouts[r.id]; // optimiste
+      render(); apres();
+      run('noteRecette', [r.id, nv], {queueable:true, queueKey:'avis:' + r.id}).then(function(result){
+        if (result) { STATE = result; render(); apres(); }
+        if (nv === 'pas') showToast('Noté : ' + r.nom + ' ne sera plus proposé.');
+      }).catch(function(err){ showToast('Erreur : ' + err.message); });
+    });
+  });
+}
+
 function recipeById(id) { return (STATE.recipes || []).filter(function(r){ return r.id === id; })[0]; }
 function recipeTypes(r) { return r.types || [r.type]; }
 function openRecipe(id) {
@@ -816,6 +859,7 @@ function openRecipe(id) {
   h += '<h4>Ingrédients (1 portion)</h4><ul class="ing-list">' + r.ingredients.map(function(i){
     return '<li><span>' + esc(joli(i.nom)) + '</span><span>' + fmtQte(i.qte, i.unite) + '</span></li>';
   }).join('') + '</ul>';
+  h += avisHtml(r);
   if (PICK) {
     h += '<div class="btn-col"><button class="primary" type="button" data-choose>Choisir pour ' + JOUR_LABEL[PICK.jour].toLowerCase() + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</button></div>';
   } else {
@@ -827,6 +871,7 @@ function openRecipe(id) {
     }).join('') + '</select></div><div class="btn-col"><button class="primary" type="button" data-choose>Mettre au planning</button></div>';
   }
   openSheet(h);
+  wireAvis(r, function(){ if (SHEET && SHEET.kind === 'recipe' && SHEET.id === id) openRecipe(id); });
   document.querySelector('#sheetBody [data-choose]').addEventListener('click', function(e){
     var jour = PICK ? PICK.jour : document.getElementById('pickJour').value;
     var slot = PICK ? PICK.slot : document.getElementById('pickSlot').value;
@@ -868,8 +913,9 @@ function renderRecettes() {
     var types = recipeTypes(r), plat = types.indexOf('dejeuner') >= 0 || types.indexOf('diner') >= 0;
     if (PICK) {
       if (types.indexOf(PICK.slot) < 0) return false;
-      if ((PICK.slot === 'dejeuner' || PICK.slot === 'diner') && !r.fav) return false;
-    } else if (REC_FILTER === 'plats') { if (!r.fav || !plat) return false; }
+      if ((PICK.slot === 'dejeuner' || PICK.slot === 'diner') && !aime(r) && !aTester(r)) return false;
+    } else if (REC_FILTER === 'plats') { if (!aime(r) || !plat) return false; }
+    else if (REC_FILTER === 'nouveaux') { if (!r.nouveau || aime(r) || avis(r) === 'pas') return false; }
     else if (REC_FILTER !== 'tout' && types.indexOf(REC_FILTER) < 0) return false;
     if (!q) return true;
     var hay = normTxt(r.nom + ' ' + r.ingredients.map(function(i){ return i.nom; }).join(' '));
@@ -878,7 +924,7 @@ function renderRecettes() {
   items.sort(function(a, b){ return (hors[a.id] ? 1 : 0) - (hors[b.id] ? 1 : 0) || a.nom.localeCompare(b.nom, 'fr'); });
   el.innerHTML = (items.length ? '<div class="card" style="padding:4px 14px;">' + items.map(function(r){
       return '<div class="row-tap" data-rec="' + r.id + '"><div class="row-main"><div class="row-name">' + esc(r.nom) + '</div>' +
-        (hors[r.id] ? '<div class="row-sub warn">hors restrictions</div>' : '') + '</div>' +
+        (hors[r.id] ? '<div class="row-sub warn">hors restrictions</div>' : avis(r) === 'pas' ? '<div class="row-sub">👎 pas pour moi</div>' : aTester(r) ? '<div class="row-sub"><span class="new-tag">✨ À tester</span></div>' : '') + '</div>' +
         '<span class="chev">›</span></div>';
     }).join('') + '</div>' : '<p class="empty">Aucune recette ne correspond.</p>');
   el.querySelectorAll('[data-rec]').forEach(function(row){
@@ -972,6 +1018,7 @@ function renderProfil() {
     var rp = STATE.profile.repas || [];
     document.getElementById('fRepasPdj').checked = rp.indexOf('petit-dej') >= 0;
     document.getElementById('fRepasColl').checked = rp.indexOf('collation') >= 0;
+    document.getElementById('fNouveautes').value = String(STATE.profile.nouveautes == null ? 2 : STATE.profile.nouveautes);
   }
   updateMacroPreview();
   document.getElementById('moiLine').textContent = STATE.profile.calories ? 'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour, sur ' + slotsActifs().length + ' repas' : '';
@@ -1452,6 +1499,7 @@ document.getElementById('saveProfileBtn').addEventListener('click', function(){
     fatPct: Number(document.getElementById('fFat').value),
     objectif: document.getElementById('fObjectif').value,
     repas: [document.getElementById('fRepasPdj').checked ? 'petit-dej' : '', document.getElementById('fRepasColl').checked ? 'collation' : ''].filter(Boolean),
+    nouveautes: Number(document.getElementById('fNouveautes').value),
     stats: {
       sexe: document.getElementById('fSexe').value,
       age: Number(document.getElementById('fAge').value) || null,
