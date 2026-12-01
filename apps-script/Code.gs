@@ -1792,6 +1792,7 @@ function snapshotProprietaire_(db) {
     pushCount: db.push.subs.length,
     vapid: vapidPublic_(),
     lienP2: lienP2_(),
+    ia: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'), // boutons IA seulement si la cle existe
     suivante: db.nextWeek || null,
     facteursSuivante: surSuivante_(db, function () { return sportFacteurs_(db); }) || {},
     absences: absencesFutures_(db),

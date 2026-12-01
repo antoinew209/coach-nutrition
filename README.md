@@ -226,11 +226,14 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   part des repas partagés (ratio de ses besoins). Elle ne voit ni le poids, ni le
   sport, ni le journal du propriétaire ; pesée, sport, notifications et invitation
   lui sont refusés. Son journal ne change pas les portions ni la liste.
+- **Saisie libre** (« ✏️ Ajouter … en tapant les kcal ») : nom du plat + kcal,
+  par exemple estimées avec l'app Claude ; reviennent dans les récents.
 - **Estimation par l'IA** (« ✨ Estimer … avec l'IA » ou « 📷 Photo du plat » dans
   « Ajouter un aliment ») : `estimerPlat` appelle l'API Anthropic depuis le script
   (Claude Haiku 5.5, effort bas, JSON imposé), photo réduite à 1024 px dans l'app.
   Clé `ANTHROPIC_API_KEY` dans les propriétés du script (jamais dans l'app) ;
   40 estimations par jour au plus (`IA_COMPTE`). Total modifiable avant l'ajout.
+  Boutons IA masqués tant que la clé n'existe pas (`ia` dans le snapshot) : choix du user, solution gratuite.
 - **Nouveautés à tester** : 34 plats nouveaux (`NOUVEAUTES` dans Code.gs) dans
   l'esprit des favoris ; chaque semaine 2 déjeuners/dîners (réglable 0-4 dans
   Réglages › Moi) en sont, tirés selon les ingrédients communs avec les plats

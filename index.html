@@ -837,7 +837,7 @@ function openFoodSearch(jour, slot) {
     '<h2>Qu\'avez-vous mangé ?</h2>' +
     '<div class="food-search"><input type="search" id="foodQ" placeholder="Aliment, plat ou produit" autocomplete="off" enterkeyhint="search">' +
     '<button type="button" class="secondary" id="foodScan">▥ Scanner</button></div>' +
-    '<button type="button" class="secondary ia-photo" id="iaPhoto">📷 Photo du plat (estimation par l\'IA)</button>' +
+    (STATE.ia ? '<button type="button" class="secondary ia-photo" id="iaPhoto">📷 Photo du plat (estimation par l\'IA)</button>' : '') +
     '<input type="file" accept="image/*" id="iaFile" hidden>' +
     '<div id="scanBox"></div><div id="foodRes"></div>');
   OFF_Q = '';
@@ -845,8 +845,8 @@ function openFoodSearch(jour, slot) {
   q.addEventListener('input', function(){ OFF_Q = ''; foodResults(); });
   q.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); q.blur(); chercheOff(q.value); } });
   document.getElementById('foodScan').addEventListener('click', scanCode);
-  var fi = document.getElementById('iaFile');
-  document.getElementById('iaPhoto').addEventListener('click', function(){ fi.value = ''; fi.click(); });
+  var fi = document.getElementById('iaFile'), ph = document.getElementById('iaPhoto');
+  if (ph) ph.addEventListener('click', function(){ fi.value = ''; fi.click(); });
   fi.addEventListener('change', function(){
     var f = fi.files && fi.files[0];
     if (!f) return;
@@ -854,6 +854,37 @@ function openFoodSearch(jour, slot) {
       .catch(function(err){ showToast(err.message); });
   });
   foodResults();
+}
+
+// --- Saisie libre : le nom du plat et ses kcal (estimées par exemple avec l'app Claude) ---
+function openSaisieLibre(nom) {
+  var jour = SHEET.jour, slot = SHEET.slot;
+  SHEET = {kind: 'food-libre', jour: jour, slot: slot};
+  nom = String(nom || '').trim();
+  openSheet('<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div>' +
+    '<h2>Mon plat</h2>' +
+    '<label for="libreNom">Ce que j\'ai mangé</label><input type="text" id="libreNom" maxlength="120" value="' + esc(nom) + '" placeholder="ex. assiette de pâtes aux épinards">' +
+    '<label for="libreKcal">Calories (kcal)</label><input type="number" class="ia-kcal" id="libreKcal" min="1" max="3000" step="10" inputmode="numeric">' +
+    '<p class="macro-line">Pas sûr ? Demandez à l\'app Claude « combien de kcal dans … » (avec une photo si vous voulez), puis tapez le total ici.</p>' +
+    '<div class="btn-col"><button class="primary" type="button" id="libreAdd">Ajouter au ' + slotLabel(slot).toLowerCase() + '</button>' +
+    '<button class="secondary" type="button" id="libreBack">‹ Retour</button></div>');
+  var k = document.getElementById('libreKcal');
+  (nom ? k : document.getElementById('libreNom')).focus();
+  document.getElementById('libreBack').addEventListener('click', function(){ openFoodSearch(jour, slot); });
+  document.getElementById('libreAdd').addEventListener('click', function(){
+    var n = document.getElementById('libreNom').value.trim(), kcal = Math.round(Number(k.value));
+    if (!n) { showToast('Indiquez ce que vous avez mangé.'); return; }
+    if (!(kcal >= 1 && kcal <= 3000)) { showToast('Indiquez les calories (1 à 3 000).'); return; }
+    var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: slot, kcal: kcal, label: n};
+    retiensFood({nom: n, kcalPortion: kcal, src: 'perso'}, 1, 'plat');
+    var ex = STATE.week.extras = STATE.week.extras || {};
+    (ex[jour] = ex[jour] || []).push(x);
+    closeSheet();
+    render();
+    run('addExtra', [jour, x.id, x.type, x.kcal, x.label, ''], {queueable:true, queueKey:'extra:' + x.id}).then(function(result){
+      if (result) { STATE = result; render(); }
+    }).catch(function(err){ showToast('Erreur : ' + err.message); });
+  });
 }
 
 // --- Estimation par l'IA (Claude Haiku 5.5, via le script) : description et/ou photo du plat ---
@@ -917,6 +948,7 @@ function openIaResultat(r, jour, slot, dataUrl) {
 function foodRow(f, i) {
   var sub = f.src === 'plat' ? 'Votre plat · ' + nb(f.kcalPortion) + ' kcal la portion'
     : f.src === 'ia' ? 'Estimé par l\'IA · ' + nb(f.kcalPortion) + ' kcal la portion'
+    : f.src === 'perso' ? 'Votre saisie · ' + nb(f.kcalPortion) + ' kcal la portion'
     : (f.marque ? esc(f.marque) + ' · ' : '') + nb(f.kcal100) + ' kcal / 100 g' + (f.portionNom ? ' · ' + esc(f.portionNom) : '');
   return '<div class="row-tap" data-food-i="' + i + '"><div class="row-main"><div class="row-name">' + esc(f.nom) + '</div>' +
     '<div class="row-sub">' + sub + '</div></div><span class="chev">›</span></div>';
@@ -932,6 +964,7 @@ function foodResults(offItems, offMsg) {
     var rc = recents();
     h = rc.length ? '<h4>Récents</h4><div class="food-list">' + rc.map(add).join('') + '</div>'
       : '<p class="macro-line">Tapez un aliment (« pomme », « croissant »), un de vos plats, ou scannez un produit.</p>';
+    h += '<button class="link" type="button" id="libreBtn">✏️ Je connais les kcal de mon plat</button>';
   } else {
     var mots = q.split(/\s+/), ok = function(nom){ var n = normTxt(nom); return mots.every(function(w){ return n.indexOf(w) >= 0; }); };
     var debut = function(a, b){ return (normTxt(a.nom).indexOf(mots[0]) === 0 ? 0 : 1) - (normTxt(b.nom).indexOf(mots[0]) === 0 ? 0 : 1); };
@@ -942,7 +975,8 @@ function foodResults(offItems, offMsg) {
       return {nom: r.nom, kcalPortion: r.kcal, id: r.id, src: 'plat'};
     }).filter(function(f){ var c = cleFood(f); if (vus[c]) return false; vus[c] = true; return true; });
     if (base.length || plats.length) h += '<div class="food-list">' + base.concat(plats).map(add).join('') + '</div>';
-    h += '<button class="primary ia-btn" type="button" id="iaBtn">✨ Estimer « ' + esc(document.getElementById('foodQ').value.trim()) + ' » avec l\'IA</button>';
+    if (STATE.ia) h += '<button class="primary ia-btn" type="button" id="iaBtn">✨ Estimer « ' + esc(document.getElementById('foodQ').value.trim()) + ' » avec l\'IA</button>';
+    h += '<button class="secondary ia-btn" type="button" id="libreBtn">✏️ Ajouter « ' + esc(document.getElementById('foodQ').value.trim()) + ' » en tapant les kcal</button>';
     if (offItems) {
       h += '<h4>Produits (Open Food Facts)</h4>' + (offItems.length ? '<div class="food-list">' + offItems.map(add).join('') + '</div>' : '<p class="macro-line">Aucun produit trouvé.</p>');
     } else {
@@ -958,6 +992,8 @@ function foodResults(offItems, offMsg) {
   if (ob) ob.addEventListener('click', function(){ chercheOff(document.getElementById('foodQ').value); });
   var ib = document.getElementById('iaBtn');
   if (ib) ib.addEventListener('click', function(){ estimerIA(document.getElementById('foodQ').value); });
+  var lb = document.getElementById('libreBtn');
+  if (lb) lb.addEventListener('click', function(){ openSaisieLibre(document.getElementById('foodQ').value); });
 }
 
 function chercheOff(texte) {
