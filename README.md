@@ -64,16 +64,17 @@ respecter, sinon l'app web s'arrête :
   la collation).
 - Le planning se régénère seul chaque nouvelle semaine (lundi), à partir de
   l'emploi du temps et de l'objectif calorique courants.
-- **Écrans** : Aujourd'hui (repas du jour et de demain, séance, pesée et courbe),
-  Semaine (un repas par ligne, la semaine s'ouvre sur aujourd'hui), Courses (par
-  rayon, quantités arrondies, ce qui est en stock replié en bas), Recettes
-  (recherche par nom ou ingrédient, filtres), Réglages (sections repliables ;
-  une section modifiée mais pas enregistrée n'est pas effacée au retour dans
-  l'app).
-- Toucher un repas ouvre sa fiche : calories et macros de votre portion,
+- **Écrans** (version simplifiée, 01/12) : 3 onglets. **Repas** : la séance
+  du jour (Oui / Non), les repas d'aujourd'hui puis des jours suivants, la
+  pesée en une ligne (la courbe en la touchant). **Courses** : par rayon,
+  quantités arrondies, ce qui est en stock replié en bas. **Réglages** : Moi
+  (calories et macros calculées seules), Repas à deux, Sport, Allergies et
+  régime, et un bouton pour les notifications. L'agenda Google, le temps de
+  cuisine par jour et les macros manuelles n'ont plus d'écran : le serveur
+  garde leur réglage actuel.
+- Toucher un repas ouvre sa fiche : calories et protéines de votre portion,
   partage du plat, nombre de convives, ingrédients à préparer, « Choisir dans
-  mes recettes » ou « Un autre plat au hasard ». Depuis l'onglet Recettes, une
-  recette peut aussi être mise au planning (jour + repas).
+  mes recettes » (liste avec recherche) ou « Un autre plat au hasard ».
 - Une semaine composée avant l'arrivée des plats favoris reçoit vos plats au
   déjeuner et au dîner dès la mise à jour du script (sans attendre lundi).
 - Les recettes sont prédéfinies dans `apps-script/Code.gs` (`RECIPES`) : les

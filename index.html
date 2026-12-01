@@ -48,6 +48,9 @@
   .item-row input[type=checkbox]{width:19px;height:19px;accent-color:var(--accent);}
   .item-row.checked .item-text{color:var(--muted);text-decoration:line-through;}
   .item-text{font-size:0.9rem;flex:1;}
+  .poids-line{background:none;border:none;padding:0;width:100%;text-align:left;font-size:0.95rem;color:var(--text);cursor:pointer;}
+  .notif-box{margin:4px 0 12px;}
+  .notif-box .macro-line{text-align:center;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
   button.link{background:none;border:none;color:var(--accent);font-size:0.82rem;padding:8px 0 0;cursor:pointer;font-weight:600;}
@@ -174,14 +177,12 @@
       <h3 class="sec" id="todayTitle">Aujourd'hui</h3>
       <div id="todayMeals"></div>
     </div>
+    <div id="tomorrowMeals" hidden></div>
+    <div id="planningList"></div>
+    <button class="link" id="regenWeekBtn" type="button" style="margin:0 0 14px 2px;">🔄 Changer tous les repas de la semaine</button>
     <div class="card">
-      <h3 class="sec">Demain</h3>
-      <div id="tomorrowMeals"></div>
-    </div>
-    <div class="card">
-      <h3 class="sec">Poids</h3>
-      <div class="macro-line" id="poidsSummary"></div>
-      <div class="chart-wrap" id="poidsChart"></div>
+      <button type="button" class="poids-line" id="poidsSummary"></button>
+      <div class="chart-wrap" id="poidsChart" hidden></div>
       <div class="range-btns" id="poidsRange" hidden>
         <button type="button" data-range="30">1 mois</button>
         <button type="button" data-range="90" class="active">3 mois</button>
@@ -192,11 +193,6 @@
       <div class="macro-line" id="activityLogLine" hidden></div>
     </div>
 
-  </section>
-
-  <section class="tab" id="tab-planning">
-    <div id="planningList"></div>
-    <button class="secondary" id="regenWeekBtn" type="button" style="width:100%;margin-bottom:12px;">🔄 Régénérer toute la semaine</button>
   </section>
 
   <section class="tab" id="tab-recettes">
@@ -220,7 +216,7 @@
 
   <section class="tab" id="tab-profil">
     <div class="card">
-      <h3 style="margin-top:0;">Objectif &amp; besoins estimés</h3>
+      <h3 style="margin-top:0;">Moi</h3>
       <label for="fObjectif">Objectif</label>
       <select id="fObjectif">
         <option value="perte-gras">Perte de gras</option>
@@ -245,11 +241,13 @@
         <option value="modere">Modérément actif (3-5 sport/sem)</option>
         <option value="intense">Très actif (sport quotidien)</option>
       </select>
-      <div class="macro-line" id="tdeePreview"></div>
-      <button class="secondary" id="calcNeedsBtn" type="button" style="margin-top:10px;width:100%;">🧮 Calculer mes calories &amp; macros</button>
+      <div class="macro-line" id="tdeePreview" hidden></div>
+      <button class="secondary" id="calcNeedsBtn" type="button" hidden>Calculer</button>
+      <div class="macro-line" id="moiLine"></div>
+      <button class="primary" id="saveMoiBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
 
-    <div class="card">
+    <div class="card" hidden>
       <h3 style="margin-top:0;">Objectif nutritionnel</h3>
       <label for="fCalories">Calories cibles / jour (kcal)</label>
       <input type="number" id="fCalories" min="1000" max="5000" step="10">
@@ -264,7 +262,7 @@
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">Repas partagés</h3>
+      <h3 style="margin-top:0;">Repas à deux</h3>
       <div class="grid2">
         <div><label for="p2Prenom">Prénom</label><input type="text" id="p2Prenom" maxlength="30" placeholder="facultatif"></div>
         <div><label for="p2Objectif">Son objectif</label><select id="p2Objectif">
@@ -284,17 +282,17 @@
       <div class="macro-line" id="p2Line"></div>
       <label>Repas pris à deux chaque semaine</label>
       <table class="share-grid" id="shareGrid"></table>
-      <button class="primary" id="savePartageBtn" type="button" style="margin-top:12px;">Enregistrer les repas partagés</button>
+      <button class="primary" id="savePartageBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">Sport habituel</h3>
+      <h3 style="margin-top:0;">Sport</h3>
       <div id="habitsEditor"></div>
-      <button class="primary" id="saveHabitsBtn" type="button" style="margin-top:12px;">Enregistrer mes séances habituelles</button>
+      <button class="primary" id="saveHabitsBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
 
     <div class="card">
-      <h3 style="margin-top:0;">Restrictions alimentaires</h3>
+      <h3 style="margin-top:0;">Allergies et régime</h3>
       <label for="fRegime">Régime</label>
       <select id="fRegime">
         <option value="omnivore">Sans restriction</option>
@@ -303,30 +301,29 @@
       </select>
       <label>Allergies / intolérances</label>
       <div class="chips" id="allergenesEditor"></div>
-      <label for="fExclus">Ingrédients à éviter (séparés par des virgules)</label>
+      <label for="fExclus">Ingrédients à éviter</label>
       <input type="text" id="fExclus" placeholder="ex : champignons, avocat">
       <div class="macro-line" id="compatLine"></div>
-      <button class="primary" id="saveRestrictionsBtn" type="button" style="margin-top:12px;">Enregistrer les restrictions</button>
+      <button class="primary" id="saveRestrictionsBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
 
-    <div class="card">
+    <div class="card" hidden>
       <h3 style="margin-top:0;">Agenda Google</h3>
       <label class="check-row"><input type="checkbox" data-autosave id="fCalAuto"> Adapter chaque semaine le temps de cuisine à mon agenda</label>
       <button class="secondary" id="calSyncBtn" type="button" style="margin-top:8px;width:100%;">📅 Relire mon agenda maintenant</button>
       <div class="macro-line" id="calDetail" style="margin-top:8px;"></div>
     </div>
 
-    <div class="card">
-      <h3 style="margin-top:0;">Notifications</h3>
-      <label class="check-row"><input type="checkbox" data-autosave data-notif="sport"> Le matin vers 8 h d'une séance prévue : la confirmer ou l'annuler</label>
-      <label class="check-row"><input type="checkbox" data-autosave data-notif="demain"> Chaque soir vers 19 h : les repas du lendemain</label>
-      <label class="check-row"><input type="checkbox" data-autosave data-notif="courses"> Le lundi vers 8 h : planning et liste de courses de la semaine</label>
-      <label class="check-row"><input type="checkbox" data-autosave data-notif="pesee"> Le matin vers 8 h, si aucune pesée depuis 3 jours</label>
-      <button class="primary" id="pushBtn" type="button" style="margin-top:10px;">🔔 Activer les notifications sur cet appareil</button>
+    <div class="notif-box">
+      <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="sport"> Le matin vers 8 h d'une séance prévue : la confirmer ou l'annuler</label>
+      <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="demain"> Chaque soir vers 19 h : les repas du lendemain</label>
+      <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="courses"> Le lundi vers 8 h : planning et liste de courses de la semaine</label>
+      <label class="check-row" hidden><input type="checkbox" data-autosave data-notif="pesee"> Le matin vers 8 h, si aucune pesée depuis 3 jours</label>
+      <button class="secondary" id="pushBtn" type="button" style="width:100%;">🔔 Activer les notifications</button>
       <p class="macro-line" id="pushHint" style="margin-top:8px;"></p>
     </div>
 
-    <div class="card">
+    <div class="card" hidden>
       <h3 style="margin-top:0;">Temps de cuisine par jour</h3>
       <div id="scheduleEditor"></div>
       <button class="primary" id="saveScheduleBtn" type="button" style="margin-top:12px;">Enregistrer l'emploi du temps</button>
@@ -335,10 +332,8 @@
 </main>
 
 <nav class="tabs">
-  <button data-tab="today" class="active">🍽️<span>Aujourd'hui</span></button>
-  <button data-tab="planning">📅<span>Semaine</span></button>
+  <button data-tab="today" class="active">🍽️<span>Repas</span></button>
   <button data-tab="courses">🛒<span>Courses</span></button>
-  <button data-tab="recettes">📖<span>Recettes</span></button>
   <button data-tab="profil">⚙️<span>Réglages</span></button>
 </nav>
 
@@ -544,7 +539,7 @@ function mealRow(jour, slotKey) {
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
     '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) + (mi.n >= 2 ? ' <span class="duo">👥</span>' : '') : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
-    (mi.meal ? '<span class="row-kcal">' + mi.kcal + ' kcal</span>' : '') + '<span class="chev">›</span></div>';
+    '<span class="chev">›</span></div>';
 }
 function wireRows(el) {
   el.querySelectorAll('[data-open]').forEach(function(row){
@@ -572,14 +567,7 @@ function renderToday() {
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
   wireRows(el);
-  var idx = JOURS.indexOf(t.jour);
-  if (idx < 6) {
-    var j2 = JOURS[idx + 1];
-    tm.innerHTML = ['dejeuner', 'diner'].map(function(k){ return mealRow(j2, k); }).join('');
-    wireRows(tm);
-  } else {
-    tm.innerHTML = '<p class="macro-line" style="margin:0;">Le planning de la semaine prochaine sera prêt lundi matin.</p>';
-  }
+
 }
 
 // ---------------------------------------------------------------------------
@@ -590,11 +578,13 @@ function renderPlanning() {
   if (!STATE.week) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
   var t = todayJour(), idxToday = t.weekStart === STATE.week.weekStart ? JOURS.indexOf(t.jour) : -1;
   var sport = STATE.week.sport || {}, facteurs = STATE.sportFacteurs || {};
-  el.innerHTML = JOURS.map(function(jour, i){
+  var jours = JOURS.filter(function(j, i){ return i > idxToday; });
+  if (!jours.length) { el.innerHTML = '<p class="macro-line" style="margin:0 0 12px 2px;">Les repas de la semaine prochaine arrivent lundi matin.</p>'; return; }
+  el.innerHTML = jours.map(function(jour){ var i = JOURS.indexOf(jour);
     var temps = STATE.week.schedule[jour], sp = sport[jour], f = facteurs[jour];
     var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
     return '<div class="card day-card' + (i === idxToday ? ' today' : '') + (idxToday >= 0 && i < idxToday ? ' past' : '') + '" id="day-' + jour + '">' +
-      '<div class="day-head"><b>' + JOUR_LABEL[jour] + (i === idxToday ? ' · aujourd\'hui' : '') + '</b>' + tag + '</div>' +
+      '<div class="day-head"><b>' + (i === idxToday + 1 && idxToday >= 0 ? 'Demain' : JOUR_LABEL[jour]) + '</b>' + tag + '</div>' +
       SLOTS.map(function(s){ return mealRow(jour, s.key); }).join('') + '</div>';
   }).join('');
   wireRows(el);
@@ -749,7 +739,7 @@ function renderRecettes() {
   if (PICK) {
     banner.innerHTML = '<span>Choisir pour <b>' + JOUR_LABEL[PICK.jour].toLowerCase() + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</b></span><button type="button" id="pickCancel">Annuler</button>';
     banner.classList.add('show');
-    document.getElementById('pickCancel').addEventListener('click', function(){ var from = PICK.from; PICK = null; showTab(from || 'planning'); });
+    document.getElementById('pickCancel').addEventListener('click', function(){ var from = PICK.from; PICK = null; showTab(from || 'today'); });
     filters.style.display = 'none';
   } else {
     banner.classList.remove('show'); banner.innerHTML = '';
@@ -773,7 +763,7 @@ function renderRecettes() {
   el.innerHTML = (items.length ? '<div class="card" style="padding:4px 14px;">' + items.map(function(r){
       return '<div class="row-tap" data-rec="' + r.id + '"><div class="row-main"><div class="row-name">' + esc(r.nom) + '</div>' +
         (hors[r.id] ? '<div class="row-sub warn">hors restrictions</div>' : '') + '</div>' +
-        '<span class="row-kcal">' + r.kcal + ' kcal</span><span class="chev">›</span></div>';
+        '<span class="chev">›</span></div>';
     }).join('') + '</div>' : '<p class="empty">Aucune recette ne correspond.</p>');
   el.querySelectorAll('[data-rec]').forEach(function(row){
     row.addEventListener('click', function(){ openRecipe(row.getAttribute('data-rec')); });
@@ -865,6 +855,7 @@ function renderProfil() {
     document.getElementById('fActivite').value = stats.activite || 'modere';
   }
   updateMacroPreview();
+  document.getElementById('moiLine').textContent = STATE.profile.calories ? 'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour' : '';
   renderCheckinHistory();
   if (!isDirty('fRegime')) renderRestrictions();
   renderCalendar();
@@ -960,7 +951,7 @@ function renderPoidsChart() {
     d28.forEach(function(p){ var dx = dayNum(p.date) - mx; num += dx * (p.poids - my); den += dx * dx; });
     pente = den ? num / den * 7 : null;
   }
-  var txt = kg(last.poids) + ' kg' + (pente != null ? ' · ' + kg(pente, true) + ' kg/semaine' : '');
+  var txt = '⚖️ ' + kg(last.poids) + ' kg' + (pente != null ? ' · ' + kg(pente, true) + ' kg/semaine' : '') + ' ›';
   sum.textContent = txt;
 
   var W = 600, H = 240, L = 62, R = 10, T = 12, B = 34;
@@ -1398,17 +1389,14 @@ document.getElementById('dropQueueBtn').addEventListener('click', function(){
 // ---------------------------------------------------------------------------
 // Navigation par onglets
 // ---------------------------------------------------------------------------
-function currentTab() { var b = document.querySelector('nav.tabs button.active'); return b ? b.getAttribute('data-tab') : 'today'; }
+function currentTab() { var t = document.querySelector('.tab.active'); return t ? t.id.replace('tab-', '') : 'today'; }
 function showTab(name, keepPick) {
   if (!keepPick && PICK) PICK = null;
-  document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === name); });
+  document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === (name === 'recettes' ? 'today' : name)); });
   document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('active', t.id === 'tab-' + name); });
   if (name === 'recettes' && STATE) renderRecettes();
   window.scrollTo(0, 0);
-  if (name === 'planning' && STATE && STATE.week) {
-    var t = todayJour(), c = document.getElementById('day-' + t.jour);
-    if (c && STATE.week.weekStart === t.weekStart && t.jour !== 'lundi') { c.scrollIntoView({block: 'start'}); window.scrollBy(0, -82); }
-  }
+
 }
 document.querySelectorAll('nav.tabs button').forEach(function(btn){
   btn.addEventListener('click', function(){ showTab(btn.getAttribute('data-tab')); });
@@ -1429,6 +1417,17 @@ document.querySelectorAll('nav.tabs button').forEach(function(btn){
   });
 })();
 document.getElementById('calcNeedsBtn').addEventListener('click', function(){ var c = cardOf('fCalories'); if (c) c.dataset.dirty = '1'; });
+document.getElementById('saveMoiBtn').addEventListener('click', function(){
+  if (!Number(document.getElementById('fAge').value) || !Number(document.getElementById('fPoids').value) || !Number(document.getElementById('fTaille').value)) {
+    showToast('Renseignez âge, poids et taille.'); return;
+  }
+  document.getElementById('calcNeedsBtn').click();   // calories et macros selon l'objectif
+  document.getElementById('saveProfileBtn').click(); // puis enregistrement
+});
+document.getElementById('poidsSummary').addEventListener('click', function(){
+  var c = document.getElementById('poidsChart');
+  c.hidden = !c.hidden;
+});
 
 // ---------------------------------------------------------------------------
 // Overlay clé d'accès
