@@ -503,7 +503,9 @@ function handle(body) {
       out = {error: 'cle invalide'};
     } else {
       var fn = body.fn;
-      var args = body.args || [];
+      // args en tableau ; un objet seul est accepte comme unique argument (plus simple a construire
+      // dans un Raccourci iOS : args = dictionnaire {poids, date}, vu le 01/12)
+      var args = Array.isArray(body.args) ? body.args : body.args && typeof body.args === 'object' ? [body.args] : [];
       if (typeof FUNCTIONS[fn] !== 'function') {
         out = {error: 'fonction inconnue: ' + fn};
       } else if (estP2_() && RESERVE_PROPRIETAIRE.indexOf(fn) >= 0) {
@@ -845,7 +847,7 @@ var FUNCTIONS = {
     // Le planning de la semaine n'est PAS regenere ici : avec une pesee automatique chaque matin, il
     // changerait tous les jours (et la liste de courses deja faite avec). Les nouvelles calories
     // s'appliquent a la semaine suivante, ou tout de suite via « Regenerer toute la semaine ».
-    var poids = Number(payload.poids);
+    var poids = parseFloat(String(payload.poids == null ? '' : payload.poids).replace(',', '.')); // 76,1 ou "76.1 kg" acceptes
     if (poids > 0) {
       poids = Math.round(poids * 10) / 10;
       db.poidsHistory = db.poidsHistory.filter(function (e) { return e.date !== date; });
