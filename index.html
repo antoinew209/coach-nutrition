@@ -798,19 +798,10 @@ function compteurHtml(jour) {
     '<div class="cpt-sub">Objectif du jour : ' + nb(c.budget) + ' kcal</div></div>';
 }
 
-// Repas passés repliés (demande user 01/12) : une fois le repas noté et passé, on ne montre que
-// « Petit-déj · 205 kcal › » ; une touche le déplie (le temps de l'écran ouvert, pas mémorisé).
-// Passé = l'heure de fin est dépassée, ou un repas plus tard dans la journée a déjà été noté.
-var ORDRE_HEURE = {'petit-dej': 0, dejeuner: 1, collation: 2, diner: 3};
-var FIN_REPAS = {'petit-dej': 11, dejeuner: 15, collation: 18, diner: 23};
+// Repas repliés (demande user 01/12) : dès qu'un repas contient quelque chose (aliment noté, plat
+// coché mangé / pas mangé, ou pas à la maison), on ne montre que « Dîner · 520 kcal › », fermé par
+// défaut ; une touche le déplie (le temps de l'écran ouvert, pas mémorisé).
 var REPAS_OUVERTS = {};
-function logsRepas(jour, k) { return (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; }); }
-function repasPasse(jour, k) {
-  if (new Date().getHours() >= FIN_REPAS[k]) return true;
-  return Object.keys(ORDRE_HEURE).some(function(k2){
-    return ORDRE_HEURE[k2] > ORDRE_HEURE[k] && (logsRepas(jour, k2).length || etatRepas(jour, k2));
-  });
-}
 function slotJournalHtml(jour, k) {
   var actif = slotsActifs().some(function(s){ return s.key === k; });
   if (actif && estP2() && mealInfo(jour, k).n < 2) actif = false; // repas non partagé : elle note ce qu'elle mange
@@ -821,7 +812,7 @@ function slotJournalHtml(jour, k) {
   }
   var et = etatRepas(jour, k), kc = logs.reduce(function(a, x){ return a + x.kcal; }, 0) + (et && et.statut === 'mange' ? et.kcal : 0);
   var abs = absent(STATE.week.weekStart, jour, k);
-  var pliable = (logs.length || et || abs) && repasPasse(jour, k), ouvert = REPAS_OUVERTS[jour + '|' + k];
+  var pliable = logs.length || et || abs, ouvert = REPAS_OUVERTS[jour + '|' + k];
   if (pliable && !ouvert) {
     var resume = kc ? nb(kc) + ' kcal' : abs ? 'Pas à la maison' : et && et.statut === 'saute' ? 'Pas mangé' : '';
     return '<div class="j-slot"><button type="button" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b><span>' + resume + ' ›</span></button></div>';
