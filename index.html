@@ -51,6 +51,12 @@
   .poids-line{background:none;border:none;padding:0;width:100%;text-align:left;font-size:0.95rem;color:var(--text);cursor:pointer;}
   .notif-box{margin:4px 0 12px;}
   .notif-box .macro-line{text-align:center;}
+  .add-links{display:flex;flex-wrap:wrap;gap:4px 16px;}
+  .extra-line{display:flex;justify-content:space-between;align-items:center;font-size:0.88rem;padding:8px 0;border-top:1px solid var(--border, #e6ebe4);}
+  .extra-line button.link{padding:0;}
+  .extra-form{padding-top:8px;}
+  .extra-form .btn-row{display:flex;gap:8px;margin-top:10px;}
+  .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
   button.link{background:none;border:none;color:var(--accent);font-size:0.82rem;padding:8px 0 0;cursor:pointer;font-weight:600;}
@@ -569,12 +575,67 @@ function renderToday() {
     return;
   }
   title.textContent = 'Aujourd\'hui';
-  el.innerHTML = slotsActifs().map(function(s){ return mealRow(t.jour, s.key); }).join('') +
-    (!(STATE.week.sport || {})[t.jour] ? '<button class="link" type="button" id="addSport">＋ Séance de sport aujourd\'hui</button>' : '');
+  el.innerHTML = slotsActifs().map(function(s){ return mealRow(t.jour, s.key); }).join('') + extrasHtml(t.jour) +
+    '<div class="add-links">' +
+    (!(STATE.week.sport || {})[t.jour] ? '<button class="link" type="button" id="addSport">＋ Séance de sport</button>' : '') +
+    (!EXTRA_FORM ? '<button class="link" type="button" id="addExtra">＋ Petit déj, collation…</button>' : '') + '</div>';
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
   wireRows(el);
+  wireExtras(el, t.jour);
 
+}
+
+// ---------------------------------------------------------------------------
+// « En plus » : petit-déj, collation ou autre pris hors planning (aujourd'hui) ; le serveur réduit
+// d'autant les portions du jour, comme une séance de sport les agrandit.
+// ---------------------------------------------------------------------------
+var EXTRA_FORM = false;
+var EXTRA_TYPES = {'petit-dej': {label: 'Petit déjeuner', icon: '🥐', kcal: 400}, collation: {label: 'Collation', icon: '🍎', kcal: 200}, autre: {label: 'Autre', icon: '🍽️', kcal: 300}};
+function extrasHtml(jour) {
+  var liste = ((STATE.week.extras || {})[jour]) || [];
+  var h = liste.map(function(x){
+    var ty = EXTRA_TYPES[x.type] || EXTRA_TYPES.autre;
+    return '<div class="extra-line"><span>' + ty.icon + ' ' + ty.label + ' · ' + nb(x.kcal) + ' kcal</span>' +
+      '<button class="link" type="button" data-rm-extra="' + esc(x.id) + '">Retirer</button></div>';
+  }).join('');
+  if (EXTRA_FORM) {
+    h += '<div class="extra-form"><div class="habit-row"><select id="extraType">' +
+      Object.keys(EXTRA_TYPES).map(function(k){ return '<option value="' + k + '">' + EXTRA_TYPES[k].label + '</option>'; }).join('') +
+      '</select><input type="number" id="extraKcal" min="10" max="3000" step="10" value="' + EXTRA_TYPES['petit-dej'].kcal + '"> kcal</div>' +
+      '<div class="btn-row"><button class="primary" type="button" id="extraAdd">Ajouter</button>' +
+      '<button class="secondary" type="button" id="extraClose">Fermer</button></div></div>';
+  }
+  return h;
+}
+function wireExtras(el, jour) {
+  var refait = function(result){ if (result) { STATE = result; render(); } };
+  var erreur = function(err){ showToast('Erreur : ' + err.message); };
+  var open = document.getElementById('addExtra');
+  if (open) open.addEventListener('click', function(){ EXTRA_FORM = true; renderToday(); });
+  var type = document.getElementById('extraType');
+  if (type) type.addEventListener('change', function(){ document.getElementById('extraKcal').value = EXTRA_TYPES[type.value].kcal; });
+  var close = document.getElementById('extraClose');
+  if (close) close.addEventListener('click', function(){ EXTRA_FORM = false; renderToday(); });
+  var addB = document.getElementById('extraAdd');
+  if (addB) addB.addEventListener('click', function(){
+    var kcal = Math.round(Number(document.getElementById('extraKcal').value));
+    if (!(kcal >= 10 && kcal <= 3000)) { showToast('Indiquez les calories (10 à 3 000).'); return; }
+    var x = {id: 'ex-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: type.value, kcal: kcal};
+    var ex = STATE.week.extras = STATE.week.extras || {};
+    (ex[jour] = ex[jour] || []).push(x); // optimiste : affiché tout de suite, même hors ligne
+    EXTRA_FORM = false;
+    render();
+    run('addExtra', [jour, x.id, x.type, x.kcal], {queueable:true, queueKey:'extra:' + x.id}).then(refait).catch(erreur);
+  });
+  el.querySelectorAll('[data-rm-extra]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var id = b.getAttribute('data-rm-extra'), ex = STATE.week.extras || {};
+      ex[jour] = (ex[jour] || []).filter(function(y){ return y.id !== id; });
+      render();
+      run('removeExtra', [jour, id], {queueable:true, queueKey:'extra:' + id}).then(refait).catch(erreur);
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------

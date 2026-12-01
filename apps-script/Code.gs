@@ -553,6 +553,33 @@ var FUNCTIONS = {
     saveDb(db);
     return getSnapshot(db);
   },
+  // Petit-dej, collation ou autre pris hors planning : les portions du jour baissent d'autant.
+  // L'identifiant vient de l'app (ajout hors ligne puis suppression possible avant l'envoi).
+  addExtra: function (jour, id, type, kcal) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    if (JOURS.indexOf(jour) < 0) throw new Error('jour inconnu');
+    var x = normalizeExtra_(id, type, kcal);
+    if (!db.week.extras) db.week.extras = {};
+    var liste = (db.week.extras[jour] || []).filter(function (y) { return y.id !== x.id; });
+    liste.push(x);
+    db.week.extras[jour] = liste;
+    rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
+  removeExtra: function (jour, id) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    var ex = db.week.extras || {};
+    if (ex[jour]) {
+      ex[jour] = ex[jour].filter(function (y) { return y.id !== String(id); });
+      if (!ex[jour].length) delete ex[jour];
+    }
+    rebuildList_(db);
+    saveDb(db);
+    return getSnapshot(db);
+  },
   // Reponse du matin (ou ajout d'une seance imprevue) : action 'confirme' | 'annule' | 'ajoute'.
   setSport: function (jour, action, type, dureeMin) {
     var db = loadDb();
@@ -983,7 +1010,8 @@ function ensureWeek(db, force) {
     var oldList = force ? null : (db.week && db.week.shoppingList);
     // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
     var sport = (force && db.week && db.week.weekStart === weekStart && db.week.sport) ? db.week.sport : sportFromHabits_(db.sportHabits);
-    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, shoppingList: oldList, version: PLAN_VERSION};
+    var extras = (force && db.week && db.week.weekStart === weekStart && db.week.extras) || {};
+    db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, extras: extras, shoppingList: oldList, version: PLAN_VERSION};
     rebuildList_(db);
   }
   if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
@@ -1077,22 +1105,37 @@ function sportKcal_(db, e) {
   return Math.round(SPORT_TYPES[e.type].met * poids * e.dureeMin / 60);
 }
 
-// {jour: {kcal, extra, facteur}} pour les jours avec une seance non annulee.
+// {jour: {kcal, extra, pris, facteur}} pour les jours avec une seance non annulee ou un « en plus »
+// (petit-dej, collation... pris hors planning, choix du user 01/12) : la seance agrandit les portions
+// du jour, ce qui a ete mange en plus les reduit d'autant (en entier, quel que soit l'objectif).
+var PORTION_JOUR_MIN = 0.5;
 function sportFacteurs_(db) {
   var out = {};
-  var sport = (db.week && db.week.sport) || {};
+  var sport = (db.week && db.week.sport) || {}, extras = (db.week && db.week.extras) || {};
   var part = SPORT_PART[db.profile.objectif] || 1;
   JOURS.forEach(function (j) {
     var e = sport[j];
-    if (!e || e.statut === 'annule' || !SPORT_TYPES[e.type]) return;
+    if (e && (e.statut === 'annule' || !SPORT_TYPES[e.type])) e = null;
+    var pris = (extras[j] || []).reduce(function (a, x) { return a + x.kcal; }, 0);
+    if (!e && !pris) return;
     var base = 0;
     SPORT_SLOTS.forEach(function (k) { var m = db.week.plan[j] && db.week.plan[j][k]; if (m) base += m.kcal * (m.portion || 1); });
-    var kcal = sportKcal_(db, e), extra = Math.round(kcal * part);
-    var f = base ? 1 + extra / base : 1;
-    f = Math.min(SPORT_FACTEUR_MAX, Math.round(f * 20) / 20);
-    out[j] = {kcal: kcal, extra: extra, facteur: f};
+    var kcal = e ? sportKcal_(db, e) : 0, extra = Math.round(kcal * part);
+    var f = base ? 1 + (extra - pris) / base : 1;
+    f = Math.max(PORTION_JOUR_MIN, Math.min(SPORT_FACTEUR_MAX, Math.round(f * 20) / 20));
+    out[j] = {kcal: kcal, extra: extra, pris: pris, facteur: f};
   });
   return out;
+}
+
+// « En plus » : ce qu'on a mange hors planning un jour donne (type + kcal estimees, modifiables).
+var EXTRA_TYPES = {'petit-dej': 'Petit déjeuner', collation: 'Collation', autre: 'Autre'};
+function normalizeExtra_(id, type, kcal) {
+  if (!/^[\w-]{4,40}$/.test(String(id))) throw new Error('identifiant invalide');
+  if (!EXTRA_TYPES[type]) throw new Error('type inconnu');
+  kcal = Math.round(Number(kcal));
+  if (!(kcal >= 10 && kcal <= 3000)) throw new Error('calories invalides');
+  return {id: String(id), type: type, kcal: kcal};
 }
 
 // Type de seance a partir du libelle Apple Sante / Garmin / Basic-Fit.
