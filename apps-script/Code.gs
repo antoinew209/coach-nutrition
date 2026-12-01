@@ -274,6 +274,18 @@ var MEAL_SLOTS = [
   {key:'collation', type:'collation', part:0.10}
 ];
 
+// Repas planifies (choix du user, 01/12 : « on est pas trop collation ni petit dejeuner ») :
+// dejeuner et diner toujours ; petit-dej et collation seulement si coches dans le profil. Les
+// calories du jour se repartissent sur les repas planifies (sans les deux autres : 54 % / 46 %).
+var REPAS_OPTION = ['petit-dej', 'collation'];
+function slotsActifs_(profile) {
+  var r = (profile && profile.repas) || [];
+  return MEAL_SLOTS.filter(function (s) { return REPAS_OPTION.indexOf(s.key) < 0 || r.indexOf(s.key) >= 0; });
+}
+function estActif_(profile, slotKey) {
+  return slotsActifs_(profile).some(function (s) { return s.key === slotKey; });
+}
+
 var TEMPS_ORDER = {rapide:0, normal:1, long:2};
 var JOURS = ['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 var TZ = 'Europe/Luxembourg';
@@ -416,6 +428,7 @@ var FUNCTIONS = {
     var db = loadDb();
     db.profile = normalizeProfile(profile);
     ensureWeek(db, false);
+    ajusteRepas_(db);
     rebuildList_(db); // la portion de la 2e personne est relative a vos calories
     saveDb(db);
     return getSnapshot(db);
@@ -447,6 +460,7 @@ var FUNCTIONS = {
   regenerateMeal: function (jour, slotKey) {
     var db = loadDb();
     ensureWeek(db, false);
+    if (JOURS.indexOf(jour) < 0 || !estActif_(db.profile, slotKey)) throw new Error('repas inconnu');
     var day = db.week.plan[jour];
     var usedIds = collectUsedIds(db.week.plan, jour, slotKey);
     day[slotKey] = pickRecipe(slotKey, db.week.schedule[jour], targetKcalFor(db.profile, slotKey), usedIds, day[slotKey] && day[slotKey].id, ctx_(db));
@@ -459,7 +473,7 @@ var FUNCTIONS = {
   setMeal: function (jour, slotKey, recipeId) {
     var db = loadDb();
     ensureWeek(db, false);
-    if (JOURS.indexOf(jour) < 0 || !MEAL_SLOTS.some(function (s) { return s.key === slotKey; })) throw new Error('repas inconnu');
+    if (JOURS.indexOf(jour) < 0 || !estActif_(db.profile, slotKey)) throw new Error('repas inconnu');
     var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
     var r = RECIPES.filter(function (x) { return x.id === recipeId; })[0];
     if (!r) throw new Error('recette inconnue');
@@ -671,7 +685,8 @@ function recalcCalories(profile) {
 // ---------------------------------------------------------------------------
 function targetKcalFor(profile, slotKey) {
   var slot = MEAL_SLOTS.filter(function (s) { return s.key === slotKey; })[0];
-  return Math.round(profile.calories * slot.part);
+  var total = slotsActifs_(profile).reduce(function (a, s) { return a + s.part; }, 0) || 1;
+  return Math.round(profile.calories * slot.part / total);
 }
 
 function recipesFor(type) {
@@ -712,7 +727,7 @@ function ctx_(db) {
 // (recette la plus proche du budget, portion normale).
 // ---------------------------------------------------------------------------
 var PLAT_SLOTS = ['dejeuner', 'diner'];
-var PORTION_MIN = 0.5, PORTION_MAX = 1.5;
+var PORTION_MIN = 0.5, PORTION_MAX = 1.8;
 var RECENT_PENALITE = 0.25; // poids d'un plat servi la semaine precedente (tirage)
 var RANDOM_ = function () { return Math.random(); };
 
@@ -793,7 +808,7 @@ function generatePlan(schedule, profile, restrictions, recent) {
   JOURS.forEach(function (jour) {
     var dayTemps = schedule[jour] || 'normal';
     plan[jour] = {};
-    MEAL_SLOTS.forEach(function (slot) {
+    slotsActifs_(profile).forEach(function (slot) {
       var target = targetKcalFor(profile, slot.key);
       var pick = pickRecipe(slot.key, dayTemps, target, used, null, ctx);
       plan[jour][slot.key] = pick;
@@ -813,7 +828,7 @@ function regenSlot_(db, jour, slotKey) {
 function repairPlan_(db) {
   var changed = false;
   JOURS.forEach(function (jour) {
-    MEAL_SLOTS.forEach(function (slot) {
+    slotsActifs_(db.profile).forEach(function (slot) {
       var meal = db.week.plan[jour][slot.key];
       if (meal && recipeAllowed(meal, db.restrictions)) return;
       regenSlot_(db, jour, slot.key);
@@ -825,9 +840,9 @@ function repairPlan_(db) {
 }
 
 // Nombre de recettes compatibles avec les restrictions, par repas (affiche dans l'onglet Profil).
-function compatCounts_(restrictions) {
+function compatCounts_(restrictions, profile) {
   var out = {};
-  MEAL_SLOTS.forEach(function (slot) {
+  slotsActifs_(profile).forEach(function (slot) {
     // au dejeuner/diner : vos plats favoris (les recettes generiques ne servent qu'en secours)
     var all = recipesFor(slot.type);
     if (PLAT_SLOTS.indexOf(slot.key) >= 0) all = all.filter(function (r) { return r.fav; });
@@ -979,9 +994,10 @@ function ensureWeek(db, force) {
 // Semaine composee avant l'arrivee des plats favoris (30/11) : ses dejeuners/diners generiques sont
 // remplaces par des plats favoris (portion ajustee) des aujourd'hui, sans attendre lundi ; le reste
 // (petit-dej, collations, personnes, sport, cases cochees) ne bouge pas. Une seule fois par semaine.
-var PLAN_VERSION = 2;
+var PLAN_VERSION = 3;
 function migrePlan_(db) {
   if (db.week.version >= PLAN_VERSION) return;
+  if (db.week.version >= 2) { ajusteRepas_(db); db.week.version = PLAN_VERSION; return; }
   var change = false;
   JOURS.forEach(function (j) {
     PLAT_SLOTS.forEach(function (k) {
@@ -996,6 +1012,30 @@ function migrePlan_(db) {
   });
   db.week.version = PLAN_VERSION;
   if (change) rebuildList_(db);
+  ajusteRepas_(db);
+}
+
+// Semaine en cours recalee sur les repas planifies du profil : repas retires (petit-dej, collation
+// decoches), repas ajoutes (coches), portions des plats recalculees sur le nouveau budget.
+function ajusteRepas_(db) {
+  var actifs = slotsActifs_(db.profile).map(function (s) { return s.key; }), change = false;
+  JOURS.forEach(function (j) {
+    var day = db.week.plan[j];
+    MEAL_SLOTS.forEach(function (s) {
+      if (actifs.indexOf(s.key) < 0) {
+        if (s.key in day) { delete day[s.key]; change = true; }
+        return;
+      }
+      if (!(s.key in day)) { regenSlot_(db, j, s.key); change = true; return; }
+      var m = day[s.key];
+      if (m && PLAT_SLOTS.indexOf(s.key) >= 0) {
+        var p = portionPour_(m, targetKcalFor(db.profile, s.key));
+        if (p !== m.portion) { m.portion = p; change = true; }
+      }
+    });
+  });
+  if (change) rebuildList_(db);
+  return change;
 }
 
 // ---------------------------------------------------------------------------
@@ -1095,8 +1135,9 @@ function normalizeProfile(p) {
   // Stats corporelles : utilisees uniquement par le calculateur de besoins (cote client),
   // on les memorise pour ne pas avoir a les resaisir a chaque fois.
   var stats = p.stats || {};
+  var repas = REPAS_OPTION.filter(function (k) { return Array.isArray(p.repas) && p.repas.indexOf(k) >= 0; });
   return {
-    calories: calories, proteinPct: proteinPct, carbPct: carbPct, fatPct: fatPct, objectif: objectif,
+    calories: calories, proteinPct: proteinPct, carbPct: carbPct, fatPct: fatPct, objectif: objectif, repas: repas,
     stats: {
       sexe: (stats.sexe === 'femme') ? 'femme' : 'homme',
       age: Number(stats.age) || null,
@@ -1144,7 +1185,7 @@ function getSnapshot(db) {
     poidsHistory: db.poidsHistory || [],
     activityLog: db.activityLog || [],
     restrictions: db.restrictions,
-    compat: compatCounts_(db.restrictions),
+    compat: compatCounts_(db.restrictions, db.profile),
     calendar: db.calendar,
     notifs: db.notifs,
     sportHabits: db.sportHabits,
@@ -1280,7 +1321,7 @@ function applyCalendar_(db, fromIdx) {
   JOURS.forEach(function (jour, i) {
     if (i < fromIdx || db.week.schedule[jour] === cal.schedule[jour]) return;
     db.week.schedule[jour] = cal.schedule[jour];
-    MEAL_SLOTS.forEach(function (slot) { regenSlot_(db, jour, slot.key); });
+    slotsActifs_(db.profile).forEach(function (slot) { regenSlot_(db, jour, slot.key); });
     changes.push(jour);
   });
   if (changes.length) rebuildList_(db);

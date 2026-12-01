@@ -243,6 +243,9 @@
       </select>
       <div class="macro-line" id="tdeePreview" hidden></div>
       <button class="secondary" id="calcNeedsBtn" type="button" hidden>Calculer</button>
+      <label>Je prends aussi</label>
+      <label class="check-row"><input type="checkbox" id="fRepasPdj"> un petit déjeuner</label>
+      <label class="check-row"><input type="checkbox" id="fRepasColl"> une collation</label>
       <div class="macro-line" id="moiLine"></div>
       <button class="primary" id="saveMoiBtn" type="button" style="margin-top:12px;">Enregistrer</button>
     </div>
@@ -521,6 +524,10 @@ function formatDate(iso) {
 // Repas : portion, kcal, convives (même calcul que la liste de courses côté serveur)
 // ---------------------------------------------------------------------------
 var SLOT_COURT = {'petit-dej':'P.-déj', dejeuner:'Déj.', diner:'Dîner', collation:'Coll.'};
+function slotsActifs() {
+  var r = (STATE && STATE.profile && STATE.profile.repas) || [];
+  return SLOTS.filter(function(s){ return (s.key !== 'petit-dej' && s.key !== 'collation') || r.indexOf(s.key) >= 0; });
+}
 function slotLabel(k) { return SLOTS.filter(function(s){ return s.key === k; })[0].label; }
 function mealInfo(jour, slotKey) {
   var meal = STATE.week.plan[jour] && STATE.week.plan[jour][slotKey];
@@ -546,7 +553,7 @@ function wireRows(el) {
     row.addEventListener('click', function(){ var p = row.getAttribute('data-open').split('|'); openMeal(p[0], p[1]); });
   });
 }
-function dayKcal(jour) { return SLOTS.reduce(function(a, s){ return a + mealInfo(jour, s.key).kcal; }, 0); }
+function dayKcal(jour) { return slotsActifs().reduce(function(a, s){ return a + mealInfo(jour, s.key).kcal; }, 0); }
 function nb(x) { return Math.round(x).toLocaleString('fr-FR'); }
 
 // ---------------------------------------------------------------------------
@@ -562,7 +569,7 @@ function renderToday() {
     return;
   }
   title.textContent = 'Aujourd\'hui';
-  el.innerHTML = SLOTS.map(function(s){ return mealRow(t.jour, s.key); }).join('') +
+  el.innerHTML = slotsActifs().map(function(s){ return mealRow(t.jour, s.key); }).join('') +
     (!(STATE.week.sport || {})[t.jour] ? '<button class="link" type="button" id="addSport">＋ Séance de sport aujourd\'hui</button>' : '');
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
@@ -585,7 +592,7 @@ function renderPlanning() {
     var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
     return '<div class="card day-card' + (i === idxToday ? ' today' : '') + (idxToday >= 0 && i < idxToday ? ' past' : '') + '" id="day-' + jour + '">' +
       '<div class="day-head"><b>' + (i === idxToday + 1 && idxToday >= 0 ? 'Demain' : JOUR_LABEL[jour]) + '</b>' + tag + '</div>' +
-      SLOTS.map(function(s){ return mealRow(jour, s.key); }).join('') + '</div>';
+      slotsActifs().map(function(s){ return mealRow(jour, s.key); }).join('') + '</div>';
   }).join('');
   wireRows(el);
 }
@@ -692,7 +699,9 @@ function openRecipe(id) {
   if (!r) return;
   SHEET = {kind: 'recipe', id: id};
   var hors = (STATE.horsRestrictions || []).indexOf(id) >= 0;
-  var types = recipeTypes(r);
+  var actifs = slotsActifs().map(function(s){ return s.key; });
+  var types = recipeTypes(r).filter(function(k){ return actifs.indexOf(k) >= 0; });
+  if (!types.length) types = recipeTypes(r);
   var h = '<div class="macro-line" style="margin:0 0 4px;">' + types.map(slotLabel).join(' ou ') + '</div>' +
     '<h2>' + esc(r.nom) + '</h2>';
   if (hors) h += '<p class="macro-line warn">⚠️ Ne respecte pas vos restrictions alimentaires.</p>';
@@ -853,9 +862,12 @@ function renderProfil() {
     if (stats.poids) document.getElementById('fPoids').value = stats.poids;
     if (stats.taille) document.getElementById('fTaille').value = stats.taille;
     document.getElementById('fActivite').value = stats.activite || 'modere';
+    var rp = STATE.profile.repas || [];
+    document.getElementById('fRepasPdj').checked = rp.indexOf('petit-dej') >= 0;
+    document.getElementById('fRepasColl').checked = rp.indexOf('collation') >= 0;
   }
   updateMacroPreview();
-  document.getElementById('moiLine').textContent = STATE.profile.calories ? 'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour' : '';
+  document.getElementById('moiLine').textContent = STATE.profile.calories ? 'Votre objectif : ' + nb(STATE.profile.calories) + ' kcal par jour, sur ' + slotsActifs().length + ' repas' : '';
   renderCheckinHistory();
   if (!isDirty('fRegime')) renderRestrictions();
   renderCalendar();
@@ -1001,8 +1013,8 @@ function renderRestrictions() {
   document.getElementById('fExclus').value = (r.exclus || []).join(', ');
   var c = STATE.compat;
   document.getElementById('compatLine').textContent = c
-    ? 'Recettes compatibles : ' + SLOTS.map(function(s){ return s.label.toLowerCase() + ' ' + c[s.key].ok + '/' + c[s.key].total; }).join(' · ') +
-      (SLOTS.some(function(s){ return c[s.key].ok === 0; }) ? ' ⚠️ un repas n\'a plus aucune recette' : '')
+    ? 'Recettes compatibles : ' + slotsActifs().filter(function(s){ return c[s.key]; }).map(function(s){ return s.label.toLowerCase() + ' ' + c[s.key].ok + '/' + c[s.key].total; }).join(' · ') +
+      (slotsActifs().some(function(s){ return c[s.key] && c[s.key].ok === 0; }) ? ' ⚠️ un repas n\'a plus aucune recette' : '')
     : '';
 }
 document.getElementById('saveRestrictionsBtn').addEventListener('click', function(){
@@ -1255,9 +1267,9 @@ function renderPartage() {
   document.getElementById('p2Line').textContent = STATE.calories2
     ? 'Besoins de ' + nom2() + ' ≈ ' + STATE.calories2.toLocaleString('fr-FR') + ' kcal/jour, soit une portion ×' + facteurTxt(STATE.ratio2) + ' de la vôtre (' + STATE.profile.calories.toLocaleString('fr-FR') + ' kcal).'
     : 'Renseignez âge, poids et taille pour ajuster sa portion (sinon : même portion que vous).';
-  var html = '<tr><th></th>' + SLOTS.map(function(s){ return '<th>' + s.label + '</th>'; }).join('') + '</tr>';
+  var html = '<tr><th></th>' + slotsActifs().map(function(s){ return '<th>' + s.label + '</th>'; }).join('') + '</tr>';
   JOURS.forEach(function(j){
-    html += '<tr><td>' + JOUR_LABEL[j] + '</td>' + SLOTS.map(function(s){
+    html += '<tr><td>' + JOUR_LABEL[j] + '</td>' + slotsActifs().map(function(s){
       var on = pa.habitudes && pa.habitudes[j] && pa.habitudes[j][s.key];
       return '<td><input type="checkbox" data-share-jour="' + j + '" data-share-slot="' + s.key + '"' + (on ? ' checked' : '') +
         ' aria-label="' + JOUR_LABEL[j] + ' ' + s.label + ' à deux"></td>';
@@ -1332,6 +1344,7 @@ document.getElementById('saveProfileBtn').addEventListener('click', function(){
     carbPct: Number(document.getElementById('fCarb').value),
     fatPct: Number(document.getElementById('fFat').value),
     objectif: document.getElementById('fObjectif').value,
+    repas: [document.getElementById('fRepasPdj').checked ? 'petit-dej' : '', document.getElementById('fRepasColl').checked ? 'collation' : ''].filter(Boolean),
     stats: {
       sexe: document.getElementById('fSexe').value,
       age: Number(document.getElementById('fAge').value) || null,

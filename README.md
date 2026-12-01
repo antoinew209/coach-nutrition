@@ -189,7 +189,11 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   **variété** : tirage au sort, aucun plat deux fois dans la semaine, ceux de la
   semaine précédente 4 fois moins probables, « Régénérer » évite ceux qu'on
   remplace. La **portion** de chaque plat est ajustée au budget calorique du
-  repas (×0,5 à ×1,5, liste de courses comprise) ; les plats trop légers pour
-  un repas (soupe, salade Rio Mare) ne sortent qu'à défaut. Petit-déjeuner et
-  collation : recette la plus proche du budget, portion normale.
+  repas (×0,5 à ×1,8, liste de courses comprise) ; les plats trop légers pour
+  un repas (soupe, salade Rio Mare) ne sortent qu'à défaut.
+- **Repas planifiés** : déjeuner et dîner seulement par défaut, qui se partagent
+  toutes les calories du jour (54 % / 46 %). Petit-déjeuner et collation
+  s'ajoutent dans Réglages › Moi (« Je prends aussi ») : recette la plus proche
+  du budget, portion normale, et les portions du midi et du soir baissent
+  d'autant. Le changement s'applique aussi à la semaine en cours.
 - Les séances de sport n'ajustent pas les calories (historique seulement).
