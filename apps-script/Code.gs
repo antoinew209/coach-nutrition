@@ -644,6 +644,11 @@ var FUNCTIONS = {
     saveDb(db);
     return getSnapshot(db);
   },
+  // Estimation des kcal d'un plat decrit ou photographie (Claude Haiku 5.5, choix du user 01/12).
+  // Rien n'est enregistre ici : l'app montre l'estimation, le user corrige puis l'ajoute au journal.
+  estimerPlat: function (texte, imageB64, mediaType) {
+    return estimerPlat_(texte, imageB64, mediaType);
+  },
   // Lien personnel de la 2e personne du foyer (cree une fois, reutilise ensuite) ; revoquer le coupe.
   inviter: function () {
     var sp = PropertiesService.getScriptProperties(), k = sp.getProperty('API_KEY_2');
@@ -1637,6 +1642,91 @@ function getSnapshot(db) {
   saveDb(db);
   var snap = snapshotProprietaire_(db);
   return estP2_() ? snapshotP2_(db, snap) : snap;
+}
+
+// ---------------------------------------------------------------------------
+// Estimation par IA (API Anthropic, cle ANTHROPIC_API_KEY dans les proprietes du script, jamais
+// dans l'app). Modele Claude Haiku 5.5 (le moins cher), effort bas, reponse en JSON impose.
+// Garde-fou de cout : IA_MAX_JOUR estimations par jour pour tout le foyer.
+// ---------------------------------------------------------------------------
+var IA_MODELE = 'claude-haiku-5-5', IA_MAX_JOUR = 40;
+var IA_SCHEMA = {
+  type: 'object',
+  properties: {
+    nom: {type: 'string', description: 'Nom court du plat, en francais'},
+    elements: {type: 'array', items: {
+      type: 'object',
+      properties: {
+        nom: {type: 'string'},
+        quantite: {type: 'string', description: 'Quantite estimee, ex. 250 g, 1 c. a soupe, 2 tranches'},
+        kcal: {type: 'integer'}
+      },
+      required: ['nom', 'quantite', 'kcal'], additionalProperties: false
+    }},
+    kcal: {type: 'integer', description: 'Total des kcal'},
+    confiance: {type: 'string', enum: ['bonne', 'moyenne', 'faible']},
+    remarque: {type: 'string', description: 'Une phrase : hypothese principale ou ce qui ferait varier le total'}
+  },
+  required: ['nom', 'elements', 'kcal', 'confiance', 'remarque'], additionalProperties: false
+};
+var IA_SYSTEME = 'Tu estimes les calories d\'un repas que l\'utilisateur a mange, a partir de sa description et/ou ' +
+  'd\'une photo. Decompose le repas en elements avec une quantite estimee et leurs kcal. Sur une photo, estime ' +
+  'les portions d\'apres la taille de l\'assiette et des couverts. Compte les matieres grasses de cuisson, ' +
+  'sauces et accompagnements probables, meme non cites, en le signalant dans la remarque. Si la quantite n\'est ' +
+  'pas precisee, prends une portion adulte habituelle. Le total kcal est la somme des elements. Reponds en ' +
+  'francais. Si ce n\'est pas de la nourriture, renvoie elements vide, kcal 0 et explique-le dans remarque.';
+
+function estimerPlat_(texte, imageB64, mediaType) {
+  texte = String(texte || '').trim().slice(0, 500);
+  imageB64 = imageB64 ? String(imageB64) : '';
+  if (!texte && !imageB64) throw new Error('decrivez le plat ou ajoutez une photo');
+  if (imageB64 && !/^image\/(jpeg|png|webp)$/.test(String(mediaType))) throw new Error('format de photo non pris en charge');
+  if (imageB64.length > 4000000) throw new Error('photo trop lourde');
+  var sp = PropertiesService.getScriptProperties();
+  var cle = sp.getProperty('ANTHROPIC_API_KEY');
+  if (!cle) throw new Error('estimation IA non configuree (cle ANTHROPIC_API_KEY absente du script)');
+  var jour = todayIso_(), compte = String(sp.getProperty('IA_COMPTE') || '').split('|');
+  var n = compte[0] === jour ? Number(compte[1]) || 0 : 0;
+  if (n >= IA_MAX_JOUR) throw new Error('limite de ' + IA_MAX_JOUR + ' estimations par jour atteinte');
+  sp.setProperty('IA_COMPTE', jour + '|' + (n + 1));
+  var contenu = [];
+  if (imageB64) contenu.push({type: 'image', source: {type: 'base64', media_type: mediaType, data: imageB64}});
+  contenu.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
+  var rep = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: {'x-api-key': cle, 'anthropic-version': '2026-10-21'},
+    muteHttpExceptions: true,
+    payload: JSON.stringify({
+      model: IA_MODELE,
+      max_tokens: 4000, // reflexion comprise
+      system: IA_SYSTEME,
+      output_config: {effort: 'low', format: {type: 'json_schema', schema: IA_SCHEMA}},
+      messages: [{role: 'user', content: contenu}]
+    })
+  });
+  var code = rep.getResponseCode(), corps = {};
+  try { corps = JSON.parse(rep.getContentText() || '{}'); } catch (e) {}
+  if (code === 401) throw new Error('cle API Anthropic refusee');
+  if (code === 429 || code === 529) throw new Error('service IA surcharge, reessayez dans un instant');
+  if (code !== 200) throw new Error('service IA indisponible (' + code + (corps.error && corps.error.message ? ' : ' + String(corps.error.message).slice(0, 120) : '') + ')');
+  if (corps.stop_reason === 'refusal') throw new Error('l\'IA n\'a pas pu estimer ce plat');
+  if (corps.stop_reason === 'max_tokens') throw new Error('estimation incomplete, reessayez');
+  var bloc = (corps.content || []).filter(function (b) { return b.type === 'text'; })[0];
+  var r;
+  try { r = JSON.parse(bloc.text); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
+  var elements = (r.elements || []).slice(0, 20).map(function (x) {
+    return {nom: String(x.nom || '').slice(0, 80), quantite: String(x.quantite || '').slice(0, 40), kcal: Math.max(0, Math.round(Number(x.kcal) || 0))};
+  });
+  var somme = elements.reduce(function (a, x) { return a + x.kcal; }, 0);
+  return {
+    nom: String(r.nom || texte || 'Plat').slice(0, 80),
+    elements: elements,
+    kcal: Math.min(5000, somme || Math.max(0, Math.round(Number(r.kcal) || 0))),
+    confiance: ['bonne', 'moyenne', 'faible'].indexOf(r.confiance) >= 0 ? r.confiance : 'moyenne',
+    remarque: String(r.remarque || '').slice(0, 240),
+    restant: IA_MAX_JOUR - n - 1
+  };
 }
 
 function lienP2_() {
