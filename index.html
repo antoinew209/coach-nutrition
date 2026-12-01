@@ -878,8 +878,10 @@ function openSaisieLibre(nom) {
     '<h2>Mon plat</h2>' +
     '<label for="libreNom">Ce que j\'ai mangé</label><input type="text" id="libreNom" maxlength="120" value="' + esc(nom) + '" placeholder="ex. assiette de pâtes aux épinards">' +
     '<label for="libreKcal">Calories (kcal)</label><input type="number" class="ia-kcal" id="libreKcal" min="1" max="3000" step="10" inputmode="numeric">' +
-    '<p class="macro-line" style="margin-bottom:6px;">Pas sûr ? Demandez à une IA (la question est déjà écrite), puis revenez taper le total :</p>' +
-    '<div class="ask-ai">' + IA_LIENS.map(function(l){ return '<a class="ask-ai-btn" target="_blank" rel="noopener" data-ia="' + l.k + '" href="#">' + l.label + '</a>'; }).join('') + '</div>' +
+    (STATE.ia
+      ? '<button class="secondary ia-btn" type="button" id="libreIa">✨ Pas sûr ? L\'app estime les kcal pour vous</button>'
+      : '<p class="macro-line" style="margin-bottom:6px;">Pas sûr ? Demandez à une IA (la question est déjà écrite), puis revenez taper le total :</p>' +
+        '<div class="ask-ai">' + IA_LIENS.map(function(l){ return '<a class="ask-ai-btn" target="_blank" rel="noopener" data-ia="' + l.k + '" href="#">' + l.label + '</a>'; }).join('') + '</div>') +
     '<div class="btn-col"><button class="primary" type="button" id="libreAdd">Ajouter au ' + slotLabel(slot).toLowerCase() + '</button>' +
     '<button class="secondary" type="button" id="libreBack">‹ Retour</button></div>');
   var k = document.getElementById('libreKcal'), champNom = document.getElementById('libreNom');
@@ -893,6 +895,12 @@ function openSaisieLibre(nom) {
   };
   champNom.addEventListener('input', majLiens);
   majLiens();
+  var li = document.getElementById('libreIa');
+  if (li) li.addEventListener('click', function(){
+    if (!champNom.value.trim()) { showToast('Écrivez d\'abord ce que vous avez mangé.'); champNom.focus(); return; }
+    li.disabled = true; li.textContent = '✨ Estimation en cours…';
+    estimerIA(champNom.value, null, function(){ li.disabled = false; li.textContent = '✨ Pas sûr ? L\'app estime les kcal pour vous'; });
+  });
   document.querySelectorAll('#sheetBody [data-ia]').forEach(function(a){
     a.addEventListener('click', function(e){ if (!champNom.value.trim()) { e.preventDefault(); showToast('Écrivez d\'abord ce que vous avez mangé.'); champNom.focus(); } });
   });
@@ -929,7 +937,7 @@ function photoReduite(file) {
     img.src = url;
   });
 }
-function estimerIA(texte, dataUrl) {
+function estimerIA(texte, dataUrl, siEchec) {
   var box = document.getElementById('foodRes'), jour = SHEET.jour, slot = SHEET.slot;
   texte = String(texte || '').trim();
   if (box) box.innerHTML = (dataUrl ? '<img class="ia-thumb" src="' + dataUrl + '" alt="">' : '') +
@@ -940,6 +948,7 @@ function estimerIA(texte, dataUrl) {
     openIaResultat(r, jour, slot, dataUrl);
   }).catch(function(err){
     showToast('Estimation impossible : ' + err.message);
+    if (siEchec) siEchec();
     if (SHEET && SHEET.kind === 'food') foodResults();
   });
 }
@@ -1003,7 +1012,7 @@ function foodResults(offItems, offMsg) {
     }).filter(function(f){ var c = cleFood(f); if (vus[c]) return false; vus[c] = true; return true; });
     if (base.length || plats.length) h += '<div class="food-list">' + base.concat(plats).map(add).join('') + '</div>';
     if (STATE.ia) h += '<button class="primary ia-btn" type="button" id="iaBtn">✨ Estimer « ' + esc(document.getElementById('foodQ').value.trim()) + ' » avec l\'IA</button>';
-    h += '<button class="secondary ia-btn" type="button" id="libreBtn">✏️ « ' + esc(document.getElementById('foodQ').value.trim()) + ' » : demander les kcal à une IA ou les taper</button>';
+    h += '<button class="secondary ia-btn" type="button" id="libreBtn">✏️ « ' + esc(document.getElementById('foodQ').value.trim()) + (STATE.ia ? ' » : je connais les kcal' : ' » : demander les kcal à une IA ou les taper') + '</button>';
     if (offItems) {
       h += '<h4>Produits (Open Food Facts)</h4>' + (offItems.length ? '<div class="food-list">' + offItems.map(add).join('') + '</div>' : '<p class="macro-line">Aucun produit trouvé.</p>');
     } else {

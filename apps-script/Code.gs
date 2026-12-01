@@ -1645,8 +1645,9 @@ function getSnapshot(db) {
 }
 
 // ---------------------------------------------------------------------------
-// Estimation par IA (API Anthropic, cle ANTHROPIC_API_KEY dans les proprietes du script, jamais
-// dans l'app). Modele Claude Haiku 5.5 (le moins cher), effort bas, reponse en JSON impose.
+// Estimation par IA, cle dans les proprietes du script (jamais dans l'app) :
+// GEMINI_API_KEY (gratuit, Google AI Studio, choix du user 01/12) sinon ANTHROPIC_API_KEY (Claude
+// Haiku 5.5, payant). Reflexion basse, reponse en JSON impose par le schema.
 // Garde-fou de cout : IA_MAX_JOUR estimations par jour pour tout le foyer.
 // ---------------------------------------------------------------------------
 var IA_MODELE = 'claude-haiku-5-5', IA_MAX_JOUR = 40;
@@ -1683,12 +1684,72 @@ function estimerPlat_(texte, imageB64, mediaType) {
   if (imageB64 && !/^image\/(jpeg|png|webp)$/.test(String(mediaType))) throw new Error('format de photo non pris en charge');
   if (imageB64.length > 4000000) throw new Error('photo trop lourde');
   var sp = PropertiesService.getScriptProperties();
-  var cle = sp.getProperty('ANTHROPIC_API_KEY');
-  if (!cle) throw new Error('estimation IA non configuree (cle ANTHROPIC_API_KEY absente du script)');
+  var cleGemini = sp.getProperty('GEMINI_API_KEY'), cle = sp.getProperty('ANTHROPIC_API_KEY');
+  if (!cleGemini && !cle) throw new Error('estimation IA non configuree (cle GEMINI_API_KEY absente du script)');
   var jour = todayIso_(), compte = String(sp.getProperty('IA_COMPTE') || '').split('|');
   var n = compte[0] === jour ? Number(compte[1]) || 0 : 0;
   if (n >= IA_MAX_JOUR) throw new Error('limite de ' + IA_MAX_JOUR + ' estimations par jour atteinte');
   sp.setProperty('IA_COMPTE', jour + '|' + (n + 1));
+  var r = cleGemini ? appelGemini_(cleGemini, texte, imageB64, mediaType) : appelClaude_(cle, texte, imageB64, mediaType);
+  return nettoieEstimation_(r, texte, IA_MAX_JOUR - n - 1);
+}
+
+// Gemini (gratuit, choix du user 01/12) : API Interactions, modeles Flash gratuits du plus recent
+// au plus leger ; on passe au suivant si le modele n'existe plus ou si son quota gratuit est epuise.
+// store:false -> rien n'est garde cote Google pour la suite d'une conversation.
+var GEMINI_MODELES = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+function schemaGemini_(s) { // meme schema, sans additionalProperties (pas toujours accepte)
+  if (Array.isArray(s)) return s.map(schemaGemini_);
+  if (!s || typeof s !== 'object') return s;
+  var o = {};
+  Object.keys(s).forEach(function (k) { if (k !== 'additionalProperties') o[k] = schemaGemini_(s[k]); });
+  return o;
+}
+function appelGemini_(cle, texte, imageB64, mediaType) {
+  var entree = [];
+  if (imageB64) entree.push({type: 'image', data: imageB64, mime_type: mediaType});
+  entree.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
+  var dernier = '';
+  for (var i = 0; i < GEMINI_MODELES.length; i++) {
+    var rep = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {'x-goog-api-key': cle, 'Api-Revision': '2026-05-20'},
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        model: GEMINI_MODELES[i],
+        system_instruction: IA_SYSTEME,
+        input: entree,
+        response_format: {type: 'text', mime_type: 'application/json', schema: schemaGemini_(IA_SCHEMA)},
+        generation_config: {thinking_level: 'low', max_output_tokens: 4000},
+        store: false
+      })
+    });
+    var code = rep.getResponseCode(), corps = {};
+    try { corps = JSON.parse(rep.getContentText() || '{}'); } catch (e) {}
+    var msg = corps.error && corps.error.message ? String(corps.error.message).slice(0, 120) : '';
+    if (code === 404 || code === 429) { dernier = code === 429 ? 'quota' : 'modele'; continue; }
+    if (code === 400 && /api key/i.test(msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee');
+    if (code === 503 || code === 500) throw new Error('service IA surcharge, reessayez dans un instant');
+    if (code !== 200) throw new Error('service IA indisponible (' + code + (msg ? ' : ' + msg : '') + ')');
+    var t = texteGemini_(corps);
+    if (!t) throw new Error(corps.status && corps.status !== 'completed' ? 'estimation incomplete, reessayez' : 'l\'IA n\'a pas pu estimer ce plat');
+    try { return JSON.parse(t); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
+  }
+  throw new Error(dernier === 'quota' ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal' : 'modele IA introuvable');
+}
+function texteGemini_(corps) {
+  var t = (corps.steps || []).filter(function (s) { return s.type === 'model_output'; }).map(function (s) {
+    return (s.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
+  }).join('');
+  if (!t && corps.output_text) t = corps.output_text;
+  if (!t && corps.candidates && corps.candidates[0]) {
+    t = ((corps.candidates[0].content || {}).parts || []).filter(function (p) { return !p.thought; }).map(function (p) { return p.text || ''; }).join('');
+  }
+  return String(t || '').trim();
+}
+
+function appelClaude_(cle, texte, imageB64, mediaType) {
   var contenu = [];
   if (imageB64) contenu.push({type: 'image', source: {type: 'base64', media_type: mediaType, data: imageB64}});
   contenu.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
@@ -1713,8 +1774,11 @@ function estimerPlat_(texte, imageB64, mediaType) {
   if (corps.stop_reason === 'refusal') throw new Error('l\'IA n\'a pas pu estimer ce plat');
   if (corps.stop_reason === 'max_tokens') throw new Error('estimation incomplete, reessayez');
   var bloc = (corps.content || []).filter(function (b) { return b.type === 'text'; })[0];
-  var r;
-  try { r = JSON.parse(bloc.text); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
+  try { return JSON.parse(bloc.text); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
+}
+
+function nettoieEstimation_(r, texte, restant) {
+  r = r || {};
   var elements = (r.elements || []).slice(0, 20).map(function (x) {
     return {nom: String(x.nom || '').slice(0, 80), quantite: String(x.quantite || '').slice(0, 40), kcal: Math.max(0, Math.round(Number(x.kcal) || 0))};
   });
@@ -1725,7 +1789,7 @@ function estimerPlat_(texte, imageB64, mediaType) {
     kcal: Math.min(5000, somme || Math.max(0, Math.round(Number(r.kcal) || 0))),
     confiance: ['bonne', 'moyenne', 'faible'].indexOf(r.confiance) >= 0 ? r.confiance : 'moyenne',
     remarque: String(r.remarque || '').slice(0, 240),
-    restant: IA_MAX_JOUR - n - 1
+    restant: restant
   };
 }
 
@@ -1792,7 +1856,8 @@ function snapshotProprietaire_(db) {
     pushCount: db.push.subs.length,
     vapid: vapidPublic_(),
     lienP2: lienP2_(),
-    ia: !!PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY'), // boutons IA seulement si la cle existe
+    ia: !!(PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY') ||
+      PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY')), // boutons IA seulement si une cle existe
     suivante: db.nextWeek || null,
     facteursSuivante: surSuivante_(db, function () { return sportFacteurs_(db); }) || {},
     absences: absencesFutures_(db),
