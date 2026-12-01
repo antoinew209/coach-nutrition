@@ -16,6 +16,7 @@
     --rapide:#2e7d45; --normal:#b8860b; --long:#9b4dca; --danger:#c0392b;
   }
   *{box-sizing:border-box;}
+  [hidden]{display:none !important;}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:70px;}
   header{position:sticky;top:0;background:var(--accent);color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-top,0px));z-index:5;}
   header h1{font-size:1.1rem;margin:0;font-weight:600;}
@@ -164,7 +165,7 @@
 <main>
   <div class="pending-banner" id="pendingBanner">
     <span id="pendingText">Modifications en attente d'envoi…</span>
-    <button class="secondary" id="flushBtn" type="button">Envoyer</button>
+    <span style="display:flex;gap:6px;flex:none;"><button class="secondary" id="flushBtn" type="button">Réessayer</button><button class="secondary" id="dropQueueBtn" type="button">Abandonner</button></span>
   </div>
 
   <section class="tab active" id="tab-today">
@@ -414,7 +415,7 @@ function timeout(promise, ms) {
 // En cas d'erreur serveur ({error}) -> rejet definitif (pas de mise en file).
 function run(fn, args, opts) {
   opts = opts || {};
-  return timeout(callRemote(fn, args), 15000).then(function(res){
+  return timeout(callRemote(fn, args), 30000).then(function(res){
     if (res && res.error) throw new Error(res.error);
     if (res && res.result) saveCache(res.result);
     return res.result;
@@ -442,25 +443,31 @@ function flushQueue() {
   var q = loadQueue();
   if (q.length === 0) return Promise.resolve();
   var item = q[0];
-  return timeout(callRemote(item.fn, item.args), 15000).then(function(res){
+  return timeout(callRemote(item.fn, item.args), 30000).then(function(res){
+    setQueueErr('');
     if (res && res.error) {
       // refus definitif du serveur : on abandonne cet item
       q.shift(); saveQueue(q); updatePendingBanner();
       return flushQueue();
     }
-    if (res && res.result) saveCache(res.result);
+    if (res && res.result) { saveCache(res.result); STATE = res.result; }
     q.shift(); saveQueue(q); updatePendingBanner();
     return flushQueue();
-  }).catch(function(){
-    // toujours hors-ligne : on retentera plus tard
+  }).catch(function(err){
+    // pas de reseau ou serveur trop lent : on retentera plus tard, et on dit pourquoi
+    setQueueErr(err && err.message === 'timeout' ? 'le serveur ne répond pas' : 'pas de réseau');
+    updatePendingBanner();
   });
 }
+function setQueueErr(m) { try { if (m) localStorage.setItem('cn-queue-err', m); else localStorage.removeItem('cn-queue-err'); } catch (e) {} }
+function queueErr() { try { return localStorage.getItem('cn-queue-err') || ''; } catch (e) { return ''; } }
 
 function updatePendingBanner() {
   var q = loadQueue();
   var banner = document.getElementById('pendingBanner');
   if (q.length > 0) {
-    document.getElementById('pendingText').textContent = q.length + ' modification(s) en attente d\'envoi…';
+    var err = queueErr();
+    document.getElementById('pendingText').textContent = q.length + ' modification' + (q.length > 1 ? 's' : '') + ' pas encore envoyée' + (q.length > 1 ? 's' : '') + (err ? ' (' + err + ')' : '');
     banner.classList.add('show');
   } else {
     banner.classList.remove('show');
@@ -1374,7 +1381,19 @@ document.getElementById('saveScheduleBtn').addEventListener('click', function(){
   }).catch(function(err){ showToast('Erreur : ' + err.message); });
 });
 
-document.getElementById('flushBtn').addEventListener('click', function(){ flushQueue().then(render); });
+document.getElementById('flushBtn').addEventListener('click', function(){
+  var b = this; b.disabled = true; b.textContent = 'Envoi…';
+  flushQueue().then(function(){
+    b.disabled = false; b.textContent = 'Réessayer';
+    if (loadQueue().length) showToast('Toujours pas envoyé : ' + (queueErr() || 'erreur'));
+    else { showToast('Envoyé ✓'); fetchData(); }
+    render();
+  });
+});
+document.getElementById('dropQueueBtn').addEventListener('click', function(){
+  if (!confirm('Abandonner les modifications pas encore envoyées ?')) return;
+  saveQueue([]); setQueueErr(''); updatePendingBanner(); fetchData();
+});
 
 // ---------------------------------------------------------------------------
 // Navigation par onglets
@@ -1441,6 +1460,13 @@ boot();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js'); });
+  var swAvait = !!navigator.serviceWorker.controller, swRecharge = false;
+  navigator.serviceWorker.addEventListener('controllerchange', function(){
+    if (swAvait && !swRecharge) { swRecharge = true; location.reload(); }
+  });
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) navigator.serviceWorker.getRegistration().then(function(r){ if (r) r.update(); }).catch(function(){});
+  });
 }
 </script>
 </body>

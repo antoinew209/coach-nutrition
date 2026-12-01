@@ -1161,18 +1161,27 @@ function getSnapshot(db) {
 // ---------------------------------------------------------------------------
 // Storage (Drive JSON file)
 // ---------------------------------------------------------------------------
+// Le fichier est retrouve par son identifiant (memorise) plutot que cherche par nom a chaque appel :
+// une recherche Drive coute ~1 s. Et on n'ecrit pas un contenu identique a celui lu.
+var DB_FILE_ = null, DB_TXT_ = null;
 function getDbFile() {
+  if (DB_FILE_) return DB_FILE_;
+  var sp = PropertiesService.getScriptProperties(), id = sp.getProperty('DB_FILE_ID');
+  if (id) {
+    try { var f = DriveApp.getFileById(id); if (!f.isTrashed()) return (DB_FILE_ = f); } catch (err) {}
+  }
   var folders = DriveApp.getFoldersByName(DB_FOLDER_NAME);
   var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(DB_FOLDER_NAME);
   var files = folder.getFilesByName(DB_FILE_NAME);
-  if (files.hasNext()) return files.next();
-  var file = folder.createFile(DB_FILE_NAME, JSON.stringify(defaultDb()), MimeType.PLAIN_TEXT);
-  return file;
+  var file = files.hasNext() ? files.next() : folder.createFile(DB_FILE_NAME, JSON.stringify(defaultDb()), MimeType.PLAIN_TEXT);
+  sp.setProperty('DB_FILE_ID', file.getId());
+  return (DB_FILE_ = file);
 }
 
 function loadDb() {
   var file = getDbFile();
   var text = file.getBlob().getDataAsString();
+  DB_TXT_ = text;
   var db;
   try { db = JSON.parse(text); } catch (err) { db = defaultDb(); }
   if (!db.profile) db.profile = defaultDb().profile;
@@ -1189,8 +1198,10 @@ function loadDb() {
 }
 
 function saveDb(db) {
-  var file = getDbFile();
-  file.setContent(JSON.stringify(db));
+  var text = JSON.stringify(db);
+  if (text === DB_TXT_) return; // rien de change : pas d'ecriture Drive
+  getDbFile().setContent(text);
+  DB_TXT_ = text;
 }
 
 // ---------------------------------------------------------------------------
