@@ -1706,12 +1706,11 @@ function estimerPlat_(texte, imageB64, mediaType) {
   return nettoieEstimation_(r, texte, IA_MAX_JOUR - n - 1);
 }
 
-// Gemini (gratuit, choix du user 01/12) : API Interactions, modeles Flash gratuits du plus recent
-// au plus leger ; on passe au suivant si le modele n'existe plus ou si son quota gratuit est epuise.
-// store:false -> rien n'est garde cote Google pour la suite d'une conversation.
-// Modeles Flash gratuits, du meilleur au plus leger. Le 01/12, gemini-3.8-flash renvoyait souvent
-// 503 « high demand » : on passe au suivant, et si tous sont satures on refait un tour apres 2 s.
-var GEMINI_MODELES = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+// Gemini (gratuit, choix du user 01/12) : API Interactions, store:false -> rien n'est garde cote
+// Google. Modeles Flash gratuits, le plus rapide d'abord (Flash-Lite, reflexion minimale : le user
+// trouvait l'estimation lente le 01/12), les autres en secours si le modele est absent, sans quota
+// ou sature (503 « high demand », frequent sur 3.8 Flash le 01/12) ; tous satures -> 2e tour apres 2 s.
+var GEMINI_MODELES = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
 function schemaGemini_(s) { // meme schema, sans additionalProperties (pas toujours accepte)
   if (Array.isArray(s)) return s.map(schemaGemini_);
   if (!s || typeof s !== 'object') return s;
@@ -1731,7 +1730,7 @@ function requeteGemini_(cle, modele, entree) {
       system_instruction: IA_SYSTEME,
       input: entree,
       response_format: {type: 'text', mime_type: 'application/json', schema: schemaGemini_(IA_SCHEMA)},
-      generation_config: {thinking_level: 'low', max_output_tokens: 4000},
+      generation_config: {thinking_level: /lite$/.test(modele) ? 'minimal' : 'low', max_output_tokens: 3000},
       store: false
     })
   });
