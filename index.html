@@ -74,8 +74,9 @@
   .ia-unit{display:block;font-size:0.8rem;color:var(--muted);margin:10px 0 4px;}
   input.ia-kcal{width:130px;}
   .row-off .row-name{color:var(--muted);font-weight:400;}
-  .day-head .day-abs{margin-left:auto;padding:0;font-size:0.75rem;color:var(--muted);}
-  .day-head .tag + .day-abs{margin-left:10px;}
+  .abs-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px;font-size:0.78rem;color:var(--muted);}
+  .abs-chip{border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer;}
+  .abs-chip.on{background:var(--accent);border-color:var(--accent);color:#fff;}
   .courses-head{display:block;}
   .courses-head label{display:block;font-size:0.8rem;color:var(--muted);margin:0 0 4px;}
   .courses-head select{margin:0 0 8px;}
@@ -671,12 +672,13 @@ function renderToday() {
     return;
   }
   title.textContent = 'Aujourd\'hui';
-  el.innerHTML = compteurHtml(t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
+  el.innerHTML = compteurHtml(t.jour) + absChipsHtml(t.weekStart, t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
     (!estP2() && !(STATE.week.sport || {})[t.jour] ? '<div class="add-links"><button class="link" type="button" id="addSport">＋ Séance de sport</button></div>' : '');
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
   wireRows(el);
   wireJournal(el, t.jour);
+  wireAbsChips(el);
 
 }
 
@@ -1173,20 +1175,17 @@ function renderPlanning() {
   el.innerHTML = jours.map(function(e){
     var iso = isoDe(e.ws, e.j), sp = e.w === 'cur' ? sport[e.j] : null;
     var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
-    var tousAbs = slotsActifs().every(function(s){ return absences(iso).indexOf(s.key) >= 0; });
     var titre = iso === demain ? 'Demain' : e.w === 'next' ? dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); }) : JOUR_LABEL[e.j];
     return '<div class="card day-card" id="day-' + e.w + '-' + e.j + '">' +
       '<div class="day-head"><b>' + titre + '</b>' + tag +
-      '<button class="link day-abs" type="button" data-abs-day="' + e.ws + '|' + e.j + '">' + (tousAbs ? '↩ À la maison' : '🚪 Pas à la maison') + '</button></div>' +
+      '</div>' + absChipsHtml(e.ws, e.j) +
       slotsActifs().map(function(s){ return e.w === 'cur' ? mealRow(e.j, s.key) : rowSuivante(e.j, s.key); }).join('') + '</div>';
   }).join('');
   if (suite > 0 || PLANNING_TOUT) el.innerHTML += '<button class="link" type="button" id="planningTout" style="margin:0 0 10px 2px;">' +
     (PLANNING_TOUT ? '▴ Moins de jours' : '▾ Voir la suite (' + suite + ' jour' + (suite > 1 ? 's' : '') + ')') + '</button>';
   var pt = document.getElementById('planningTout');
   if (pt) pt.addEventListener('click', function(){ PLANNING_TOUT = !PLANNING_TOUT; renderPlanning(); });
-  el.querySelectorAll('[data-abs-day]').forEach(function(b){
-    b.addEventListener('click', function(){ var p = b.getAttribute('data-abs-day').split('|'); basculeJourAbsent(p[0], p[1]); });
-  });
+  wireAbsChips(el);
   el.querySelectorAll('[data-rec-next]').forEach(function(r){
     r.addEventListener('click', function(){ openRecipe(r.getAttribute('data-rec-next')); });
   });
@@ -1623,10 +1622,18 @@ function basculeAbsence(weekStart, jour, k) {
   if (i >= 0) a.splice(i, 1); else a.push(k);
   setAbsence(iso, a);
 }
-function basculeJourAbsent(weekStart, jour) {
-  var iso = isoDe(weekStart, jour), tous = slotsActifs().map(function(s){ return s.key; });
-  var dejà = tous.every(function(k){ return absences(iso).indexOf(k) >= 0; });
-  setAbsence(iso, dejà ? [] : tous);
+// Choix repas par repas (demande user 01/12 : on peut être dehors le midi, le soir ou les deux).
+var ABS_LABEL = {'petit-dej': 'Matin', dejeuner: 'Midi', diner: 'Soir', collation: 'Goûter'};
+function absChipsHtml(weekStart, jour) {
+  return '<div class="abs-row"><span>🚪 Pas à la maison :</span>' + slotsActifs().map(function(s){
+    var on = absent(weekStart, jour, s.key);
+    return '<button type="button" class="abs-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-abs="' + weekStart + '|' + jour + '|' + s.key + '">' + ABS_LABEL[s.key] + '</button>';
+  }).join('') + '</div>';
+}
+function wireAbsChips(el) {
+  el.querySelectorAll('[data-abs]').forEach(function(b){
+    b.addEventListener('click', function(){ var p = b.getAttribute('data-abs').split('|'); basculeAbsence(p[0], p[1], p[2]); });
+  });
 }
 
 // Jours que les prochaines courses peuvent couvrir : à partir d'aujourd'hui (ou du lendemain des
