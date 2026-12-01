@@ -65,6 +65,11 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .courses-head{display:flex;justify-content:space-between;align-items:baseline;color:var(--text);font-size:0.92rem;margin-bottom:2px;}
+  .courses-head button.link{padding:0;font-size:0.82rem;}
+  .courses-faites{background:var(--accent-light);color:var(--accent);border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:0.82rem;}
+  .courses-faites button.link{padding:0;font-size:0.82rem;}
+  .courses-ok{width:100%;margin-top:14px;}
   body.p2 .owner-only{display:none !important;}
   .invite-box{margin:10px 0 4px;padding:10px 12px;border-radius:10px;background:var(--accent-light);font-size:0.85rem;}
   .invite-box .btn-row{display:flex;gap:8px;margin-top:8px;}
@@ -987,13 +992,16 @@ function fmtNb(n) { return String(Math.round(n * 100) / 100).replace('.', ','); 
 // ---------------------------------------------------------------------------
 // Semaine (compacte : un repas = une ligne, le détail s'ouvre en touchant)
 // ---------------------------------------------------------------------------
+var PLANNING_TOUT = false;
 function renderPlanning() {
   var el = document.getElementById('planningList');
   if (!STATE.week) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
   var t = todayJour(), idxToday = t.weekStart === STATE.week.weekStart ? JOURS.indexOf(t.jour) : -1;
   var sport = STATE.week.sport || {}, facteurs = STATE.sportFacteurs || {};
-  var jours = JOURS.filter(function(j, i){ return i > idxToday; });
-  if (!jours.length) { el.innerHTML = '<p class="macro-line" style="margin:0 0 12px 2px;">Les repas de la semaine prochaine arrivent lundi matin.</p>'; return; }
+  var tous = JOURS.filter(function(j, i){ return i > idxToday; });
+  if (!tous.length) { el.innerHTML = '<p class="macro-line" style="margin:0 0 12px 2px;">Les repas de la semaine prochaine arrivent lundi matin.</p>'; return; }
+  var jours = PLANNING_TOUT ? tous : tous.slice(0, JOURS_COURSES - 1);
+  var suite = tous.length - jours.length;
   el.innerHTML = jours.map(function(jour){ var i = JOURS.indexOf(jour);
     var temps = STATE.week.schedule[jour], sp = sport[jour], f = facteurs[jour];
     var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
@@ -1001,6 +1009,10 @@ function renderPlanning() {
       '<div class="day-head"><b>' + (i === idxToday + 1 && idxToday >= 0 ? 'Demain' : JOUR_LABEL[jour]) + '</b>' + tag + '</div>' +
       slotsActifs().map(function(s){ return mealRow(jour, s.key); }).join('') + '</div>';
   }).join('');
+  if (suite > 0 || PLANNING_TOUT) el.innerHTML += '<button class="link" type="button" id="planningTout" style="margin:0 0 10px 2px;">' +
+    (PLANNING_TOUT ? '▴ Moins de jours' : '▾ Voir la suite de la semaine (' + suite + ' jour' + (suite > 1 ? 's' : '') + ')') + '</button>';
+  var pt = document.getElementById('planningTout');
+  if (pt) pt.addEventListener('click', function(){ PLANNING_TOUT = !PLANNING_TOUT; renderPlanning(); });
   wireRows(el);
 }
 
@@ -1389,15 +1401,59 @@ document.querySelectorAll('#recFilters button').forEach(function(b){
 // ---------------------------------------------------------------------------
 // Courses : à acheter d'abord (par rayon), puis ce qui est déjà en stock / acheté
 // ---------------------------------------------------------------------------
-var SHOW_STOCK = false;
+var SHOW_STOCK = false, COURSES_SEMAINE = false;
+var JOURS_COURSES = 3; // le user fait les courses en moyenne tous les 3 jours (01/12)
+var JOUR_COURT = {lundi:'lun.', mardi:'mar.', mercredi:'mer.', jeudi:'jeu.', vendredi:'ven.', samedi:'sam.', dimanche:'dim.'};
+// Jours couverts par les prochaines courses : à partir d'aujourd'hui, ou du lendemain des
+// dernières « Courses faites », pour 3 jours (dans la semaine en cours).
+function joursCourses() {
+  var t = todayJour(), i0 = t.weekStart === STATE.week.weekStart ? JOURS.indexOf(t.jour) : 0;
+  var c = STATE.week.courses;
+  if (c && c.jusqua) i0 = Math.max(i0, JOURS.indexOf(c.jusqua) + 1);
+  return JOURS.slice(i0, COURSES_SEMAINE ? 7 : i0 + JOURS_COURSES);
+}
+// Même calcul que la liste du serveur (buildShoppingList), limité à quelques jours.
+function listeJours(jours) {
+  var t = {}, r2 = STATE.ratio2 || 1, fac = STATE.sportFacteurs || {}, etat = estP2() ? {} : (STATE.week.etat || {});
+  jours.forEach(function(j){
+    SLOTS.forEach(function(s){
+      var r = STATE.week.plan[j] && STATE.week.plan[j][s.key];
+      if (!r) return;
+      var n = (STATE.week.personnes && STATE.week.personnes[j] && STATE.week.personnes[j][s.key]) || 1;
+      var et = etat[j] && etat[j][s.key];
+      if (et && et.statut === 'saute') return;
+      var f = fac[j] && SPORT_SLOTS.indexOf(s.key) >= 0 ? fac[j].facteur : 1;
+      if (et && et.statut === 'mange' && r.kcal) f = et.kcal / (r.kcal * (r.portion || 1));
+      var p = (r.portion || 1) * (f + (n >= 2 ? r2 : 0)) + Math.max(0, n - 2);
+      r.ingredients.forEach(function(i){
+        var key = i.nom + '|' + i.unite;
+        if (!t[key]) t[key] = {key: key, nom: i.nom, unite: i.unite, categorie: i.categorie, qte: 0};
+        t[key].qte += i.qte * p;
+      });
+    });
+  });
+  return Object.keys(t).map(function(k){ var it = t[k]; it.qte = Math.round(it.qte * 10) / 10; return it; })
+    .sort(function(a, b){ return a.categorie.localeCompare(b.categorie) || a.nom.localeCompare(b.nom); });
+}
 function renderCourses() {
   var el = document.getElementById('coursesList');
   var summary = document.getElementById('coursesSummary');
   if (!STATE.week || !STATE.week.shoppingList) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
-  var list = STATE.week.shoppingList;
+  var jours = joursCourses(), c = STATE.week.courses;
+  var list = {items: listeJours(jours), checked: STATE.week.shoppingList.checked || {}};
   var aAcheter = list.items.filter(function(it){ return !list.checked[it.key]; });
   var enStock = list.items.filter(function(it){ return list.checked[it.key]; });
-  summary.textContent = aAcheter.length ? aAcheter.length + ' article' + (aAcheter.length > 1 ? 's' : '') + ' à acheter' : 'Tout est acheté ✓';
+  var annule = c && c.jusqua ? '<div class="courses-faites">Courses faites jusqu\'à ' + JOUR_LABEL[c.jusqua].toLowerCase() +
+    ' · <button class="link" type="button" id="coursesAnnule">Annuler</button></div>' : '';
+  if (!jours.length) {
+    summary.innerHTML = annule;
+    el.innerHTML = '<p class="empty">Les courses de la semaine sont faites. La liste suivante arrive lundi avec le nouveau planning.</p>';
+    wireCoursesFaites();
+    return;
+  }
+  summary.innerHTML = annule + '<div class="courses-head"><b>Pour ' + (COURSES_SEMAINE ? 'la fin de la semaine' : jours.map(function(j){ return JOUR_COURT[j]; }).join(', ')) + '</b>' +
+    '<button class="link" type="button" id="coursesHorizon">' + (COURSES_SEMAINE ? JOURS_COURSES + ' prochains jours' : 'Toute la semaine') + '</button></div>' +
+    '<div>' + (aAcheter.length ? aAcheter.length + ' article' + (aAcheter.length > 1 ? 's' : '') + ' à acheter' : 'Tout est acheté ✓') + '</div>';
   var row = function(it, checked){
     return '<label class="item-row' + (checked ? ' checked' : '') + '">' +
       '<input type="checkbox" data-item-key="' + encodeURIComponent(it.key) + '"' + (checked ? ' checked' : '') + '>' +
@@ -1412,7 +1468,9 @@ function renderCourses() {
     html += '<button type="button" class="secondary stock-toggle" id="stockToggle">' + (SHOW_STOCK ? '▾' : '▸') + ' Déjà en stock ou acheté (' + enStock.length + ')</button>';
     if (SHOW_STOCK) html += '<div class="cat-group">' + enStock.map(function(it){ return row(it, true); }).join('') + '</div>';
   }
+  if (list.items.length) html += '<button class="primary courses-ok" type="button" id="coursesOk">✓ Courses faites (repas jusqu\'à ' + JOUR_LABEL[jours[jours.length - 1]].toLowerCase() + ')</button>';
   el.innerHTML = list.items.length ? html : '<p class="empty">Aucune recette planifiée.</p>';
+  wireCoursesFaites(jours[jours.length - 1]);
   var tg = document.getElementById('stockToggle');
   if (tg) tg.addEventListener('click', function(){ SHOW_STOCK = !SHOW_STOCK; renderCourses(); });
   el.querySelectorAll('[data-item-key]').forEach(function(cb){
@@ -1425,6 +1483,30 @@ function renderCourses() {
         showToast('Erreur : ' + err.message);
       });
     });
+  });
+}
+
+function wireCoursesFaites(dernier) {
+  var maj = function(r){ if (r) { STATE = r; render(); } };
+  var err = function(e){ showToast('Erreur : ' + e.message); };
+  var hz = document.getElementById('coursesHorizon');
+  if (hz) hz.addEventListener('click', function(){ COURSES_SEMAINE = !COURSES_SEMAINE; renderCourses(); });
+  var ok = document.getElementById('coursesOk');
+  if (ok) ok.addEventListener('click', function(){
+    STATE.week.courses = {jusqua: dernier, avant: STATE.week.shoppingList.checked}; // optimiste
+    STATE.week.shoppingList.checked = {};
+    COURSES_SEMAINE = false;
+    renderCourses(); window.scrollTo(0, 0);
+    showToast('Courses notées. Prochaine liste : à partir de ' + (JOURS[JOURS.indexOf(dernier) + 1] ? JOUR_LABEL[JOURS[JOURS.indexOf(dernier) + 1]].toLowerCase() : 'lundi') + '.');
+    run('coursesFaites', [dernier], {queueable:true, queueKey:'coursesFaites'}).then(maj).catch(err);
+  });
+  var an = document.getElementById('coursesAnnule');
+  if (an) an.addEventListener('click', function(){
+    var c = STATE.week.courses || {};
+    STATE.week.shoppingList.checked = c.avant || {};
+    delete STATE.week.courses;
+    renderCourses();
+    run('coursesFaites', [''], {queueable:true, queueKey:'coursesFaites'}).then(maj).catch(err);
   });
 }
 

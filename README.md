@@ -206,6 +206,12 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   code-barres (html5-qrcode chargé à la demande). Quantité en portions ou en
   grammes. Le reste du budget du jour se répartit sur les repas restants
   (×0,5 à ×1,6). Derniers aliments gardés sur l'appareil. Hors ligne : envoyé plus tard.
+- **Courses tous les 3 jours** : l'onglet Courses liste seulement les repas des
+  3 prochains jours (à partir d'aujourd'hui, ou du lendemain des dernières
+  courses ; lien « Toute la semaine »). « ✓ Courses faites » (`coursesFaites`,
+  `week.courses.jusqua`) décoche tout et fait avancer la liste ; « Annuler »
+  restaure. Même calcul que `buildShoppingList`, fait dans l'app (`listeJours`).
+  Repas : aujourd'hui + 2 jours affichés, la suite de la semaine repliée.
 - **Foyer (2e personne)** : Réglages › Repas à deux › « Créer le lien de … »
   crée une 2e clé (propriété `API_KEY_2`, `inviter` / `revoquer`). Avec ce lien,
   elle partage planning, recettes, avis, restrictions et liste de courses, mais a

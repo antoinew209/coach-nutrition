@@ -598,6 +598,22 @@ var FUNCTIONS = {
     saveDb(db);
     return getSnapshot(db);
   },
+  // Courses tous les ~3 jours (01/12) : « Courses faites » couvre les repas jusqu'au jour donne ;
+  // la liste suivante repart du lendemain, cases decochees. '' annule.
+  coursesFaites: function (jusqua) {
+    var db = loadDb();
+    ensureWeek(db, false);
+    if (jusqua && JOURS.indexOf(jusqua) < 0) throw new Error('jour inconnu');
+    if (jusqua) {
+      db.week.courses = {jusqua: jusqua, at: new Date().toISOString(), avant: db.week.shoppingList.checked || {}};
+      db.week.shoppingList.checked = {};
+    } else {
+      if (db.week.courses && db.week.courses.avant) db.week.shoppingList.checked = db.week.courses.avant;
+      delete db.week.courses;
+    }
+    saveDb(db);
+    return getSnapshot(db);
+  },
   // Lien personnel de la 2e personne du foyer (cree une fois, reutilise ensuite) ; revoquer le coupe.
   inviter: function () {
     var sp = PropertiesService.getScriptProperties(), k = sp.getProperty('API_KEY_2');
@@ -1273,6 +1289,7 @@ function ensureWeek(db, force) {
     // une regeneration forcee garde les reponses deja donnees sur le sport de la semaine
     var sport = (force && db.week && db.week.weekStart === weekStart && db.week.sport) ? db.week.sport : sportFromHabits_(db.sportHabits);
     var meme = force && db.week && db.week.weekStart === weekStart;
+    var courses = meme && db.week.courses;
     var extras = (meme && db.week.extras) || {}, etat = (meme && db.week.etat) || {};
     var extras2 = (meme && db.week.extras2) || {}, etat2 = (meme && db.week.etat2) || {};
     [etat, etat2].forEach(function (e) {
@@ -1280,6 +1297,7 @@ function ensureWeek(db, force) {
     });
     db.week = {weekStart: weekStart, schedule: schedule, plan: plan, personnes: personnes, sport: sport, extras: extras, etat: etat,
       extras2: extras2, etat2: etat2, shoppingList: oldList, version: PLAN_VERSION};
+    if (meme && courses) db.week.courses = courses;
     rebuildList_(db);
   }
   if (!db.week.personnes) db.week.personnes = defaultPersonnes(db);
