@@ -2515,6 +2515,22 @@ function boot() {
 }
 boot();
 
+// iPhone : à la fermeture du clavier, iOS laisse parfois l'écran décalé et la barre du bas remonte au
+// milieu de la page (vu le 01/12 dans Réglages). Un défilement d'un pixel aller-retour le recale.
+(function(){
+  function recale(){ window.scrollBy(0, 1); window.scrollBy(0, -1); }
+  document.addEventListener('focusout', function(e){
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) setTimeout(recale, 150);
+  });
+  if (window.visualViewport) {
+    var hauteur = window.visualViewport.height;
+    window.visualViewport.addEventListener('resize', function(){
+      if (window.visualViewport.height > hauteur + 80) setTimeout(recale, 80); // clavier refermé
+      hauteur = window.visualViewport.height;
+    });
+  }
+})();
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function(){ navigator.serviceWorker.register('./sw.js'); });
   var swAvait = !!navigator.serviceWorker.controller, swRecharge = false;
