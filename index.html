@@ -65,6 +65,10 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .steps{margin:6px 0 4px;padding-left:22px;}
+  .steps li{font-size:0.9rem;line-height:1.45;padding:5px 0;cursor:pointer;}
+  .steps li::marker{color:var(--accent);font-weight:700;}
+  .steps li.done{color:var(--muted);text-decoration:line-through;}
   .compteur{background:var(--accent-light);border-radius:12px;padding:10px 12px;margin:2px 0 10px;}
   .cpt-top{display:flex;justify-content:space-between;align-items:baseline;font-size:0.9rem;}
   .cpt-top b{font-size:1.25rem;}
@@ -1008,7 +1012,8 @@ var JOLI = {Oeufs:'Œufs', Oeuf:'Œuf', Creme:'Crème', fraiche:'fraîche', Pate
   Mais:'Maïs', mais:'maïs', Bechamel:'Béchamel', vegetale:'végétale', vegetal:'végétal', Chevre:'Chèvre', Epinards:'Épinards', Fecule:'Fécule',
   Chataignes:'Châtaignes', sechees:'séchées', fume:'fumé', iberique:'ibérique', a:'à', Boeuf:'Bœuf', boite:'boîte', Epices:'Épices',
   rape:'râpé', hache:'haché', pane:'pané', surgelee:'surgelée', surgelees:'surgelées', Concentre:'Concentré', sesame:'sésame',
-  huitre:'huître', Cereales:'Céréales', Cremerie:'Crémerie', oeufs:'œufs', Feculents:'Féculents', cereales:'céréales', legumes:'légumes', Surgeles:'Surgelés', Epicerie:'Épicerie', Proteines:'Protéines', Legumes:'Légumes', Carotte:'Carotte', cerises:'cerises', Thé:'Thé', Peche:'Pêche'};
+  huitre:'huître', Cereales:'Céréales', Cremerie:'Crémerie', oeufs:'œufs', Feculents:'Féculents', cereales:'céréales', legumes:'légumes', Surgeles:'Surgelés', Epicerie:'Épicerie', Proteines:'Protéines', Legumes:'Légumes', Carotte:'Carotte', cerises:'cerises', Thé:'Thé', Peche:'Pêche',
+  concassees:'concassées', Cacahuetes:'Cacahuètes', Echine:'Échine', Croutons:'Croûtons', Cesar:'César'};
 function joli(nom) {
   if (nom === 'Huile olive') return 'Huile d\'olive';
   return String(nom).split(' ').map(function(w){ return JOLI.hasOwnProperty(w) ? JOLI[w] : w; }).join(' ');
@@ -1050,6 +1055,7 @@ function openMeal(jour, slot, refresh) {
     h += '<h4>À préparer' + (mi.n > 1 ? ' pour ' + mi.n : '') + '</h4><ul class="ing-list">' + m.ingredients.map(function(i){
       return '<li><span>' + esc(joli(i.nom)) + '</span><span>' + fmtQte(i.qte * mi.portionsTotal, i.unite) + '</span></li>';
     }).join('') + '</ul>';
+    h += etapesHtml(m.id);
     h += avisHtml(m);
   }
   h += '<div class="btn-col"><button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>' +
@@ -1058,6 +1064,7 @@ function openMeal(jour, slot, refresh) {
   openSheet(h);
   if (refresh) document.querySelector('.sheet').scrollTop = top;
   if (m) wireAvis(m, function(){ if (SHEET && SHEET.kind === 'meal') openMeal(jour, slot, true); });
+  wireEtapes();
   body.querySelectorAll('[data-pers]').forEach(function(b){
     b.addEventListener('click', function(){
       var n = Math.max(1, Math.min(8, mi.n + Number(b.getAttribute('data-pers'))));
@@ -1081,6 +1088,166 @@ function openMeal(jour, slot, refresh) {
     PICK = {jour: jour, slot: slot, from: currentTab()};
     closeSheet();
     showTab('recettes', true);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Préparation pas à pas (01/12 : « je maîtrise pas les différentes préparations »). Les quantités
+// sont dans la liste « À préparer » de la fiche (déjà ajustées à votre portion et aux convives) :
+// les étapes n'en donnent pas, seulement les gestes, les temps et les cuissons.
+// ---------------------------------------------------------------------------
+var E_RIZ = 'Riz : le rincer à l\'eau froide, le mettre dans une casserole avec 1,5 fois son volume d\'eau et une pincée de sel. Porter à ébullition, couvrir, cuire 12 min à feu doux puis laisser reposer 5 min hors du feu, toujours couvert.';
+var E_RIZ_SUSHI = 'Riz à sushi : le rincer jusqu\'à ce que l\'eau soit claire, le cuire à couvert dans 1,2 fois son volume d\'eau, 12 min à feu doux, puis 10 min de repos hors du feu.';
+var E_VINAIGRE = 'Mélanger le vinaigre de riz avec une pincée de sucre et de sel, l\'ajouter au riz encore chaud en remuant doucement, puis laisser tiédir.';
+var E_PATES = 'Pâtes : les cuire dans une grande casserole d\'eau bouillante bien salée, le temps indiqué sur le paquet. Garder une louche d\'eau de cuisson avant d\'égoutter.';
+var E_PANER = 'Couper le poulet en lanières. Les passer dans l\'œuf battu, puis les rouler dans la chapelure en appuyant bien.';
+var E_FRITES = 'Frites surgelées : au four à 220 °C (ou à l\'Air Fryer à 200 °C), le temps indiqué sur le paquet, en les retournant à mi-cuisson.';
+var E_AIRF = 'Cuire à l\'Air Fryer à 200 °C pendant 12 à 15 min, en retournant à mi-cuisson (ou au four à 220 °C, 20 min). Le poulet est cuit quand il n\'est plus rose à cœur.';
+var E_NOUILLES_RIZ = 'Nouilles de riz : les plonger 4 à 5 min dans l\'eau bouillante (ou les laisser tremper dans de l\'eau très chaude, voir le paquet), puis les égoutter et les rincer à l\'eau froide.';
+var E_SATAY = 'Ajouter la sauce satay avec 2 ou 3 c. à soupe d\'eau, laisser mijoter 2 min en remuant.';
+var E_PESTO = 'Pesto : mixer le basilic, le parmesan, les pignons et l\'ail, puis ajouter l\'huile d\'olive en filet jusqu\'à obtenir une sauce lisse.';
+var ETAPES = {
+  pd1: ['Mettre les flocons d\'avoine et le lait dans une casserole.', 'Cuire 4 à 5 min à feu doux en remuant, jusqu\'à ce que ce soit crémeux.', 'Verser dans un bol, ajouter la banane en rondelles et le miel.'],
+  pd2: ['Battre les œufs avec une pincée de sel et de poivre.', 'Faire fondre le beurre à feu doux dans une poêle, verser les œufs.', 'Remuer sans arrêt avec une spatule 2 à 3 min, retirer du feu quand c\'est encore un peu baveux.', 'Servir avec le pain grillé.'],
+  pd3: ['Mettre le yaourt dans un bol.', 'Ajouter le granola et les fruits rouges juste avant de manger (le granola reste croquant).'],
+  pd4: ['Mélanger la farine et la whey, ajouter les œufs puis le lait petit à petit en fouettant, jusqu\'à une pâte lisse.', 'Chauffer une poêle légèrement huilée à feu moyen.', 'Verser une petite louche de pâte, cuire 1 à 2 min jusqu\'à ce que des bulles apparaissent, retourner, cuire 1 min.', 'Servir avec le sirop d\'érable.'],
+  pd5: ['Mixer la mangue surgelée, les épinards et le lait végétal jusqu\'à une texture épaisse.', 'Verser dans un bol et parsemer de graines de chia.'],
+  pd6: ['Faire griller le pain.', 'Cuire les œufs au plat dans une poêle huilée à feu moyen, 3 à 4 min, jusqu\'à ce que le blanc soit pris.', 'Écraser l\'avocat sur le pain avec sel et poivre, poser les œufs dessus.'],
+  dj1: ['Cuire le poulet 6 à 7 min par face dans une poêle huilée, puis le couper en dés.', 'Couper les tomates cerises en deux et le concombre en dés.', 'Mélanger avec le quinoa, l\'huile d\'olive, sel et poivre.'],
+  dj2: ['Égoutter le thon et le mélanger avec la mayonnaise.', 'Râper la carotte.', 'Garnir les tortillas de salade, carotte et thon, puis les rouler serré.'],
+  dj3: [E_RIZ, 'Couper le tofu en cubes et le faire dorer 5 min dans une poêle huilée.', 'Ajouter le poivron en lanières et le brocoli en petits bouquets, sauter 5 min à feu vif.', 'Ajouter le riz et la sauce soja, mélanger 2 min.'],
+  dj4: [E_PATES, 'Couper le poulet en dés et le faire dorer 6 min dans une poêle huilée.', 'Ajouter la courgette en dés, cuire 5 min.', 'Mélanger avec les pâtes et le parmesan.'],
+  dj5: ['Couper la patate douce en cubes, les cuire au four à 200 °C 25 min avec un filet d\'huile.', 'Égoutter et rincer les pois chiches (on peut les mettre au four 10 min avec la patate douce).', 'Disposer dans un bol avec les épinards, arroser de tahine délayée dans un peu d\'eau et de citron.'],
+  dj6: ['Faire revenir l\'oignon émincé 3 min dans une cocotte huilée.', 'Ajouter le bœuf haché, le faire dorer 5 min en l\'émiettant.', 'Ajouter les tomates concassées, les haricots rouges égouttés, sel, poivre et un peu de cumin ou de piment. Mijoter 30 min à feu doux.', E_RIZ],
+  dj7: [E_RIZ, 'Rincer les lentilles corail.', 'Les cuire dans le lait de coco avec autant d\'eau et une c. à café de curry, 15 min à feu doux en remuant.', 'Ajouter les épinards 2 min avant la fin, saler.'],
+  dj8: [E_RIZ, 'Cuire les edamame 3 min dans l\'eau bouillante.', 'Disposer dans un bol le riz, le saumon fumé, l\'avocat en lamelles et les edamame.'],
+  dn1: ['Émincer les champignons et les faire revenir 5 min dans une poêle huilée.', 'Battre les œufs avec sel et poivre, les verser sur les champignons.', 'Cuire 3 à 4 min à feu moyen, plier l\'omelette en deux. Servir avec la salade.'],
+  dn2: ['Préchauffer le four à 200 °C.', 'Couper la carotte en rondelles fines.', 'Poser le poisson et les légumes sur une feuille de papier cuisson, saler, poivrer, ajouter le citron en rondelles.', 'Fermer la papillote et cuire 18 à 20 min.'],
+  dn3: ['Laver et couper le poireau, la carotte et la pomme de terre en morceaux.', 'Les couvrir d\'eau salée (ou de bouillon) et cuire 20 min.', 'Mixer, rectifier le sel. Servir avec le pain grillé en croûtons.'],
+  dn4: ['Préchauffer le four à 200 °C.', 'Couper la patate douce et la courgette en morceaux, les mettre dans un plat avec l\'huile, sel et poivre.', 'Poser la cuisse de poulet dessus, peau vers le haut, salée et poivrée.', 'Cuire 40 à 45 min jusqu\'à ce que la peau soit dorée.'],
+  dn5: ['Faire revenir l\'oignon 3 min dans un peu d\'huile avec une c. à café de curry.', 'Ajouter les lentilles rincées, les tomates et 2 fois leur volume d\'eau.', 'Cuire 20 min à feu doux en remuant, saler.', E_RIZ],
+  dn6: ['Faire griller le pain et écraser l\'avocat dessus avec sel et poivre.', 'Œuf poché : casser chaque œuf dans une tasse, le glisser dans de l\'eau frémissante avec un trait de vinaigre, cuire 3 min, sortir avec une écumoire.', 'Poser les œufs sur les tartines.'],
+  dn7: ['Préchauffer le four à 200 °C.', 'Couper la dinde en morceaux et la faire dorer 4 min dans une poêle.', 'Mettre dans un plat la courgette et la tomate en rondelles, puis la dinde, saler, poivrer.', 'Parsemer d\'emmental et cuire 25 min.'],
+  dn8: [E_RIZ, 'Cuire les crevettes (si crues) 3 min dans une poêle, et les edamame 3 min dans l\'eau bouillante.', 'Disposer dans un bol avec le concombre en dés, un trait de sauce soja.'],
+  dn9: ['Cuire les haricots verts 8 à 10 min dans l\'eau bouillante salée.', 'Sortir le steak du frigo 15 min avant. Le cuire dans une poêle très chaude 2 à 3 min par face (à point : 4 min par face).', 'Saler, poivrer et laisser reposer 2 min avant de servir.'],
+  dn10: ['Faire chauffer du bouillon (cube) et le garder chaud.', 'Faire revenir l\'oignon émincé dans un peu d\'huile 3 min, ajouter le riz et remuer 1 min jusqu\'à ce qu\'il soit nacré.', 'Ajouter le bouillon louche par louche en remuant, en attendant qu\'il soit absorbé avant la suivante, pendant 18 min.', 'Pendant ce temps, faire dorer les champignons émincés 5 min dans une poêle.', 'Hors du feu, ajouter les champignons et le parmesan, bien mélanger.'],
+  cl1: ['Couper la pomme en quartiers et les tremper dans le beurre de cacahuète.'],
+  cl2: ['Mettre le fromage blanc dans un bol et ajouter les noix concassées.'],
+  cl3: ['Mélanger les flocons, la whey et le miel avec un peu d\'eau jusqu\'à une pâte compacte.', 'Former une barre et la laisser 30 min au frigo.'],
+  cl4: ['Éplucher les carottes et les couper en bâtonnets, à tremper dans le houmous.'],
+  fv1: ['Œufs durs : les plonger dans l\'eau bouillante 9 min, puis dans l\'eau froide, et les écaler.', 'Tartiner les Wasa de Philadelphia.', 'Garnir de saumon fumé, d\'avocat en lamelles et d\'œuf en rondelles. Poivrer.'],
+  fv2: ['Faire griller le pain.', 'Écraser l\'avocat avec les épices guacamole et le jus du citron.', 'Cuire les œufs au plat ou pochés (3 min dans l\'eau frémissante), les poser sur les tartines d\'avocat.'],
+  fv3: [E_RIZ, 'Couper le rumsteak en cubes, les mariner 10 min avec la sauce soja et du poivre.', 'Faire revenir l\'oignon émincé 2 min dans l\'huile très chaude, ajouter la viande et saisir 2 à 3 min à feu vif.', 'Ajouter la tomate en quartiers, 1 min. Servir avec le riz et un œuf au plat dessus.'],
+  fv4: [E_RIZ, 'Laver le poireau et l\'émincer finement.', 'Le faire fondre dans le beurre 15 min à feu doux, à couvert, en remuant de temps en temps.', 'Ajouter la crème, saler, poivrer, laisser 2 min. Servir avec le riz.'],
+  fv5: [E_RIZ, 'Couper le poulet en morceaux, les rouler dans la chapelure (passer avant dans un peu d\'œuf ou de farine si elle n\'accroche pas).', 'Les dorer 8 min dans l\'huile chaude, en les retournant.', 'Ajouter la sauce gochujang avec 1 c. à soupe d\'eau, enrober 1 min. Servir avec le riz.'],
+  fv6: ['Riz gluant : le laisser tremper au moins 2 h (idéalement une nuit), puis le cuire 20 à 25 min à la vapeur.', 'Chicken wings : au four ou à l\'Air Fryer selon le paquet (environ 200 °C, 20 à 25 min), en les retournant.'],
+  fv7: [E_RIZ, 'Cuire le saumon dans une poêle chaude, côté peau d\'abord, 4 min, puis 2 à 3 min de l\'autre côté.', 'Arroser de sauce soja et de jus de citron. Servir avec le riz.'],
+  fv8: [E_RIZ, 'Couper le poulet en lanières, l\'oignon en lamelles.', 'Faire dorer le poulet 6 min dans une poêle huilée, ajouter l\'oignon 3 min.', E_SATAY],
+  fv9: [E_RIZ, 'Couper le rumsteak en fines lanières, l\'oignon en lamelles.', 'Saisir la viande 2 min à feu vif dans une poêle huilée, ajouter l\'oignon 2 min.', E_SATAY],
+  fv10: [E_RIZ, E_PANER + ' Ajouter du paprika ou du piment à la chapelure pour le côté épicé.', 'Badigeonner d\'huile. ' + E_AIRF],
+  fv11: [E_RIZ, 'Couper le poulet en morceaux et le faire dorer 7 à 8 min dans une poêle huilée.', 'Ajouter la sauce sésame, enrober 1 min.', 'Parsemer de graines de sésame. Servir avec le riz.'],
+  fv12: [E_RIZ, 'Couper le poulet en morceaux et le faire dorer 7 min dans une poêle huilée.', 'Mélanger le beurre de cacahuète, la sauce soja et le lait de coco.', 'Verser sur le poulet et laisser mijoter 3 min. Servir avec le riz.'],
+  fv13: [E_RIZ, 'Cuire le poisson pané au four (ou à l\'Air Fryer) selon le paquet, environ 15 à 20 min à 200 °C.', 'Servir avec la sauce tartare.'],
+  fv14: [E_RIZ, 'Cuire les saucisses dans une poêle à feu moyen 12 à 15 min en les retournant (ou au four à 200 °C, 20 min).'],
+  fv15: [E_RIZ, 'Faire dorer les noix de cajou 2 min à sec dans une poêle, les réserver.', 'Faire revenir l\'oignon 3 min, ajouter le poulet en morceaux et le dorer 5 min.', 'Ajouter la pâte de curry, remuer 1 min, puis le lait de coco. Mijoter 8 min.', 'Ajouter les noix de cajou. Servir avec le riz.'],
+  fv16: [E_RIZ, 'Hacher finement la citronnelle (la partie tendre). Mariner le poulet en morceaux 20 min avec la sauce poisson, le sucre et la citronnelle.', 'Rouler les morceaux dans la chapelure.', 'Les dorer 8 à 10 min dans l\'huile chaude en les retournant.'],
+  fv17: ['Préchauffer le four à 200 °C. Saler, poivrer la cuisse et la rôtir 45 min, peau vers le haut.', E_RIZ, 'Cuire les haricots verts 8 min dans l\'eau bouillante salée, puis les faire sauter 3 min avec les châtaignes et un peu de jus du poulet.'],
+  fv18: [E_RIZ, 'Sécher le poulet, le saler et l\'enrober de fécule.', 'Le cuire à l\'Air Fryer 200 °C 20 à 25 min (ou le frire en 2 fois dans l\'huile à 170 °C), jusqu\'à ce qu\'il soit croustillant.', 'Sauce : faire fondre le beurre avec l\'ail haché, la sauce soja, le sucre brun et le miel, 2 min à feu doux. Ajouter l\'huile de sésame.', 'Enrober le poulet de sauce juste avant de servir.'],
+  fv19: [E_RIZ_SUSHI, 'Mélanger le riz encore tiède avec l\'huile de sésame, les graines de sésame, les algues émiettées et le tobiko.', 'Avec les mains mouillées, former des boules de la taille d\'une balle de golf.'],
+  fv20: [E_RIZ_SUSHI, E_VINAIGRE, 'Couper le saumon et l\'avocat en bâtonnets.', 'Poser une feuille de nori sur une natte (ou un torchon), étaler une fine couche de riz avec les doigts mouillés en laissant 2 cm libres en haut.', 'Garnir d\'une ligne de saumon et d\'avocat (ou de saumon et Philadelphia), rouler en serrant.', 'Couper en 6 à 8 morceaux avec un couteau mouillé. Servir avec la sauce soja.'],
+  fv21: [E_RIZ_SUSHI, E_VINAIGRE, 'Couper le saumon en tranches fines et l\'avocat en lamelles.', 'Disposer sur le riz, parsemer de sésame, servir avec la sauce soja.'],
+  fv22: [E_RIZ_SUSHI, 'Égoutter le thon et le mélanger avec la mayonnaise et la sriracha.', 'Avec les mains mouillées et salées, prendre une boule de riz, creuser un trou, mettre le thon, refermer et former un triangle.', 'Entourer d\'une bande de nori.'],
+  fv23: [E_RIZ, 'Couper le poulet en lanières et le mariner 15 min avec un peu de sauce satay.', 'Couper l\'aubergine en dés et la faire dorer 10 min dans l\'huile, ajouter les champignons émincés 5 min.', 'Cuire le poulet 6 à 7 min dans une poêle. Cuire les fèves (edamame) 3 min dans l\'eau bouillante.', 'Disposer le tout sur le riz, arroser du reste de sauce satay.'],
+  fv24: [E_RIZ, 'Cuire les edamame 3 min dans l\'eau bouillante.', 'Couper l\'avocat et le concombre en dés, râper la carotte.', 'Disposer le tout sur le riz avec le saumon fumé, arroser de sauce soja.'],
+  fv25: ['Rouler le saumon dans les graines de sésame.', 'Le saisir 1 min par face dans une poêle très chaude : l\'intérieur reste cru.', 'Couper les légumes en fines lanières et les faire sauter 4 min dans l\'huile.', 'Trancher le saumon, servir sur les légumes avec la sauce soja.'],
+  fv26: [E_NOUILLES_RIZ, 'Saisir le bœuf en fines lanières 2 min à feu vif dans l\'huile, ajouter l\'oignon et le poivron émincés 3 min.', 'Ajouter les nouilles et la sauce satay avec 2 c. à soupe d\'eau, sauter 2 min.'],
+  fv27: ['Cuire les nouilles de riz 3 à 4 min dans l\'eau bouillante, égoutter.', 'Faire revenir le bœuf haché 4 min dans l\'huile en l\'émiettant.', 'Ajouter les nouilles, la sauce soja, la sauce huître et les pousses de soja, sauter 3 min à feu vif.', 'Faire un œuf au plat et le poser dessus.'],
+  fv28: ['Suivre le paquet : verser les nouilles et le sachet d\'assaisonnement dans l\'eau bouillante, 3 à 4 min. On peut ajouter un œuf ou des oignons nouveaux.'],
+  fv29: [E_PATES, E_PESTO, 'Mélanger les pâtes avec le pesto et un peu d\'eau de cuisson.'],
+  fv30: [E_PATES, 'Chauffer la crème avec la sauce truffe 2 min à feu doux.', 'Mélanger avec les pâtes et le parmesan, poivrer.'],
+  fv31: [E_PATES, 'Pesto rosso : mixer la tomate, les tomates séchées, l\'ail, le basilic, les pignons et le concentré, puis ajouter l\'huile en filet.', 'Mélanger avec les pâtes, un peu d\'eau de cuisson et le parmesan.'],
+  fv32: [E_PATES, 'Couper le guanciale en lardons et le faire dorer 5 min à sec dans une poêle, puis couper le feu.', 'Battre l\'œuf avec le pecorino râpé et beaucoup de poivre.', 'Mettre les pâtes dans la poêle (feu éteint), ajouter le mélange œuf-pecorino et un peu d\'eau de cuisson, remuer vite pour obtenir une sauce crémeuse sans que l\'œuf ne cuise en morceaux.'],
+  fv33: [E_PATES, E_PESTO, 'Cuire le saumon dans une poêle chaude, côté peau d\'abord, 4 min, puis 2 à 3 min de l\'autre côté.', 'Mélanger les pâtes avec le pesto, servir avec le saumon.'],
+  fv34: [E_PATES, 'Couper le saumon fumé en lanières.', 'Chauffer la crème 1 min, ajouter le saumon (hors du feu pour qu\'il ne cuise pas trop), poivrer.', 'Mélanger avec les pâtes.'],
+  fv35: ['Cuire les petits pois 5 min dans l\'eau bouillante, puis les gnocchis 2 à 3 min (ils remontent à la surface quand ils sont cuits).', 'Égoutter, ajouter la crème et le parmesan, mélanger 1 min à feu doux.'],
+  fv36: ['Bolognaise : faire revenir l\'oignon 3 min, ajouter le bœuf haché 5 min, puis les tomates, sel, poivre. Mijoter 20 min.', 'Préchauffer le four à 180 °C.', 'Dans un plat : un peu de béchamel, des feuilles de lasagne, de la bolognaise, de la béchamel… et ainsi de suite, finir par béchamel et emmental.', 'Cuire 35 à 40 min, laisser reposer 10 min avant de couper.'],
+  fv37: ['Faire revenir l\'oignon, la carotte et la courgette en petits dés 5 min dans l\'huile.', 'Ajouter les lentilles rincées, les tomates et un verre d\'eau, mijoter 15 min.', 'Préchauffer le four à 180 °C. Monter comme des lasagnes : sauce, feuilles, béchamel végétale, et ainsi de suite.', 'Cuire 35 à 40 min.'],
+  fv38: ['Cuire les linguine dans peu d\'eau salée (la sauce a besoin d\'une eau très chargée en amidon). Garder 2 louches d\'eau de cuisson.', 'Râper finement le pecorino et faire griller beaucoup de poivre concassé 1 min dans une poêle avec le beurre.', 'Ajouter les pâtes et un peu d\'eau de cuisson, feu éteint, puis le pecorino petit à petit en remuant vivement jusqu\'à une sauce crémeuse.'],
+  fv39: [E_PATES + ' Les rincer à l\'eau froide.', 'Faire dorer les pignons 2 min à sec dans une poêle.', 'Mélanger les pâtes avec la tapenade, l\'huile, les tomates cerises coupées en deux et les pignons.'],
+  fv40: ['Faire dorer les pignons 2 min à sec dans une poêle.', 'Disposer la mâche, les tomates cerises coupées en deux, les raisins et le jambon.', 'Poser la burrata au centre, parsemer de pignons et de pistaches, un filet d\'huile d\'olive.'],
+  fv41: ['Prête à manger : ouvrir et mélanger.'],
+  fv42: ['Prête à manger : ouvrir et mélanger.'],
+  fv43: ['Prête à manger : ouvrir et mélanger.'],
+  fv44: [E_RIZ + ' Le laisser refroidir.', 'Cuire les crevettes (si crues) 3 min dans une poêle.', 'Mélanger le riz, le maïs, les crevettes et les tomates cerises, assaisonner d\'huile, de citron, sel et poivre.'],
+  fv45: [E_RIZ + ' Le laisser refroidir.', 'Cuire le saumon 4 min côté peau puis 3 min de l\'autre côté, l\'émietter. Cuire les fèves 3 min dans l\'eau bouillante.', 'Mélanger la mayonnaise et la sriracha.', 'Mélanger le riz, le maïs, les fèves, les tomates et le saumon, servir avec la mayo sriracha.'],
+  fv46: ['Rincer les lentilles et les cuire 20 à 25 min dans 3 fois leur volume d\'eau (saler à la fin), égoutter et laisser tiédir.', 'Émincer l\'oignon rouge, couper les tomates cerises en deux et la feta en dés.', 'Mélanger le tout avec le maïs et l\'huile, saler, poivrer.'],
+  fv47: ['Préchauffer le four à 200 °C. Couper l\'aubergine en cubes, les mélanger avec l\'huile, sel et poivre.', 'Rôtir 25 min en remuant à mi-cuisson.', 'Mélanger avec la tomate en dés et l\'oignon rouge émincé, servir tiède avec la baguette.'],
+  fv48: ['Préchauffer le four en mode grill.', 'Couper la baguette en tranches, poser le chèvre dessus, un peu de miel, et griller 5 min.', 'Assaisonner la salade, les tomates et les noix avec l\'huile, poser les toasts dessus.'],
+  fv49: ['Œufs durs : 9 min dans l\'eau bouillante, puis dans l\'eau froide, et les écaler.', 'Couper la salade, la tomate et l\'avocat.', 'Mélanger avec le maïs, l\'huile, sel et poivre, ajouter les œufs en quartiers.'],
+  fv50: ['Boulgour : le cuire dans 2 fois son volume d\'eau bouillante salée, 10 min à couvert, puis égrener à la fourchette.', 'Couper le concombre, le poivron, la tomate et l\'oignon en petits dés, mélanger avec le boulgour et l\'huile.', 'Chauffer les falafels au four ou à la poêle selon le paquet.'],
+  fv51: ['Rincer les lentilles et les cuire 20 à 25 min dans 3 fois leur volume d\'eau, égoutter.', 'Mélanger avec la feta, l\'oignon rouge, le maïs, les tomates cerises et l\'huile.', 'Chauffer les falafels selon le paquet.'],
+  fv52: ['Cuire les haricots verts 8 à 10 min dans l\'eau bouillante salée.', 'Cuire le saumon dans une poêle chaude avec l\'huile, côté peau d\'abord, 4 min, puis 2 à 3 min de l\'autre côté.', 'Arroser de jus de citron.'],
+  fv53: [E_FRITES, 'Cuire le poisson pané en même temps (four ou Air Fryer, selon le paquet).', 'Servir avec la sauce tartare.'],
+  fv54: ['Tartiner les tortillas de Philadelphia.', 'Ajouter le saumon fumé, la salade et le concombre en bâtonnets.', 'Rouler serré et couper en deux.'],
+  fv55: [E_FRITES, 'Le filet américain se mange cru : le servir bien froid avec la salade.'],
+  fv56: ['Cuire le poulet 6 à 7 min par face dans une poêle, puis l\'effilocher.', 'Préchauffer le four à 200 °C. Étaler les chips dans un plat, ajouter le poulet, le poivron en dés, les olives et le cheddar.', 'Gratiner 8 à 10 min. Servir avec la sauce salsa.'],
+  fv57: ['Cuire les nuggets et les frites au four ou à l\'Air Fryer selon les paquets.', 'Chauffer la tortilla 30 s à la poêle.', 'Garnir de nuggets, frites et sauce blanche, plier les bords en carré.', 'Dorer 1 à 2 min par face dans une poêle chaude.'],
+  fv58: [E_PANER, E_AIRF, E_FRITES],
+  fv59: ['Préchauffer le four à 200 °C. Couper la patate douce en frites, les mélanger avec l\'huile et du sel, cuire 25 à 30 min en les retournant.', 'Écraser les haricots rouges égouttés avec les flocons d\'avoine et l\'oignon haché, saler, poivrer, former un steak.', 'Cuire le steak 4 min par face dans une poêle huilée.', 'Garnir le pain : sauce, salade, tomate, steak.'],
+  fv60: ['Préchauffer le four à 240 °C (le plus chaud possible).', 'Étaler la pâte, la couvrir de sauce tomate.', 'Ajouter la mozzarella en morceaux, le jambon et les champignons émincés.', 'Cuire 10 à 12 min jusqu\'à ce que les bords soient dorés.'],
+  fv61: [E_FRITES, 'Chauffer les saucisses 5 min dans l\'eau frémissante (sans bouillir, elles éclatent).', 'Ouvrir les pains, mettre les saucisses, le ketchup et les oignons frits.'],
+  fv62: ['Boulgour : le cuire dans 2 fois son volume d\'eau salée 10 min à couvert, laisser refroidir et mélanger avec les tomates cerises coupées.', 'Beurrer les tranches de pain à l\'extérieur. Garnir de jambon et d\'emmental.', 'Cuire à la poêle 3 min par face à feu moyen (ou au four à 200 °C, 10 min).'],
+  fv63: ['Mélanger le Philadelphia avec l\'oignon nouveau émincé.', 'Beurrer les tranches à l\'extérieur, garnir de cheddar et du mélange.', 'Cuire à la poêle à feu moyen-doux 3 à 4 min par face, jusqu\'à ce que le fromage fonde.'],
+  fv64: ['Cuire le poulet 6 à 7 min par face dans une poêle, puis le couper en lamelles.', 'Beurrer les tranches à l\'extérieur, garnir de poulet, cheddar, maïs et oignon nouveau.', 'Cuire à la poêle à feu moyen 3 à 4 min par face.'],
+  fv65: ['Faire revenir l\'oignon émincé 3 min dans l\'huile.', 'Ajouter la patate douce et la carotte en morceaux, couvrir d\'eau à hauteur, saler.', 'Cuire 25 min, puis mixer.'],
+  fv66: ['Préchauffer le four à 180 °C.', 'Mélanger le beurre mou avec la cassonade et le sucre, puis l\'œuf, puis la farine et les chocolats en morceaux.', 'Former des boules sur une plaque avec du papier cuisson.', 'Cuire 10 à 12 min : ils durcissent en refroidissant.'],
+  fv67: ['Préchauffer le four à 180 °C.', 'Fouetter les œufs et le sucre, ajouter le beurre fondu, la pâte de pistache, le lait, puis la farine.', 'Verser dans un moule beurré et cuire 25 à 30 min (une lame plantée doit ressortir sèche).'],
+  fv68: ['Préchauffer le four à 180 °C.', 'Écraser les bananes, ajouter les œufs, le beurre fondu et le sucre, puis la farine d\'avoine et les chocolats en morceaux.', 'Verser dans un moule à cake et cuire 40 à 45 min (une lame doit ressortir sèche).'],
+  fv69: ['Fouetter le matcha avec 2 c. à soupe d\'eau chaude (pas bouillante) jusqu\'à ce qu\'il mousse.', 'Chauffer le lait avec le sucre et le verser dessus.'],
+  nv1: [E_RIZ, 'Faire revenir le bœuf haché 5 min dans un peu d\'huile, avec 1 c. à soupe de sauce soja si vous en avez.', 'Râper la carotte. Faire tomber les épinards 1 min dans une poêle, et passer les pousses de soja 1 min dans l\'eau bouillante.', 'Cuire un œuf au plat.', 'Dans un bol : riz, légumes et bœuf côte à côte, l\'œuf au centre. Ajouter la gochujang et l\'huile de sésame, tout mélanger au moment de manger.'],
+  nv2: [E_RIZ, 'Couper le brocoli en petits bouquets et le cuire 5 min à la vapeur ou dans l\'eau bouillante.', 'Faire dorer le poulet en morceaux 6 à 7 min dans une poêle huilée.', 'Ajouter la sauce soja et le miel, laisser réduire 2 min en remuant jusqu\'à ce que ce soit brillant et collant.', 'Parsemer de sésame. Servir avec le riz et le brocoli.'],
+  nv3: [E_NOUILLES_RIZ, 'Mélanger la sauce poisson, le sucre brun et le jus d\'un demi-citron.', 'Dans une grande poêle très chaude avec l\'huile, cuire les crevettes 2 min, les pousser sur le côté, brouiller l\'œuf 1 min.', 'Ajouter les nouilles et la sauce, sauter 2 min à feu vif, puis les pousses de soja et l\'oignon nouveau.', 'Servir avec les cacahuètes concassées et le reste du citron.'],
+  nv4: [E_NOUILLES_RIZ, 'Sauce : mélanger la sauce poisson, le sucre, le jus de citron et 3 c. à soupe d\'eau.', 'Couper le bœuf en fines lanières et le saisir 2 min à feu vif dans un peu d\'huile.', 'Râper la carotte, couper le concombre en bâtonnets, ciseler la salade et la menthe.', 'Dans un bol : salade, nouilles, crudités, pousses de soja, bœuf, cacahuètes concassées. Arroser de sauce.'],
+  nv5: [E_RIZ, 'Faire revenir la pâte de curry 1 min dans un peu d\'huile, ajouter le lait de coco.', 'Ajouter le poulet en morceaux, cuire 5 min.', 'Ajouter la courgette et le poivron en morceaux, cuire 7 min, puis la sauce poisson. Servir avec le riz.'],
+  nv6: [E_RIZ, 'Curry : faire revenir l\'oignon 3 min, ajouter la carotte et la pomme de terre en dés et 300 ml d\'eau, cuire 15 min. Ajouter le roux de curry en morceaux et remuer jusqu\'à ce que la sauce épaississe.', 'Poulet : l\'aplatir, le passer dans la farine, l\'œuf battu puis la chapelure.', 'Le dorer dans l\'huile 4 min par face (ou Air Fryer 200 °C, 15 min), puis le couper en tranches.', 'Servir le riz, le poulet par-dessus et la sauce curry à côté.'],
+  nv7: [E_RIZ_SUSHI, 'Cuire le saumon dans une poêle, côté peau d\'abord, 4 min, puis 2 min de l\'autre côté.', 'Ajouter la sauce soja et le miel, laisser caraméliser 1 à 2 min en arrosant le saumon.', 'Cuire les edamame 3 min dans l\'eau bouillante. Servir sur le riz, parsemer de sésame.'],
+  nv8: ['Couper le bœuf en lanières très fines (plus facile s\'il a passé 20 min au congélateur).', 'Marinade : sauce soja, sucre brun, huile de sésame, ail haché. Y laisser la viande et l\'oignon émincé au moins 15 min.', E_RIZ, 'Saisir la viande et l\'oignon 3 à 4 min à feu très vif dans une poêle, par petites quantités.', 'Servir sur le riz avec l\'oignon nouveau et le sésame.'],
+  nv9: ['Plonger les udon 1 à 2 min dans l\'eau bouillante (ou selon le paquet), égoutter.', 'Faire dorer le poulet en lanières 5 min dans l\'huile de sésame.', 'Ajouter le poivron et les champignons émincés, 3 min.', 'Ajouter les udon, la sauce soja et la sauce huître, sauter 2 min.'],
+  nv10: ['Cuire le riz idéalement la veille (le riz froid ne colle pas). ' + E_RIZ, 'Brouiller l\'œuf 1 min dans une grande poêle huilée, le réserver.', 'Faire sauter les crevettes 2 min, ajouter les petits pois et le jambon en dés, 2 min.', 'Ajouter le riz et la sauce soja, sauter 3 min à feu vif, puis l\'œuf et l\'oignon nouveau.'],
+  nv11: ['Couper le porc en cubes.', 'Caramel : faire fondre le sucre à sec dans une cocotte jusqu\'à ce qu\'il soit ambré (ne pas remuer), puis ajouter 100 ml d\'eau (attention aux projections).', 'Ajouter le porc, l\'oignon émincé, l\'ail et la sauce poisson. Mijoter 35 min à couvert, puis 5 min sans couvercle pour que la sauce épaississe.', E_RIZ],
+  nv12: ['Hacher finement la citronnelle et mariner le poulet en lanières 15 min avec, plus un peu de sauce soja si vous en avez.', 'Cuire le poulet 6 à 7 min dans une poêle.', 'Râper la carotte, couper le concombre en bâtonnets.', 'Ouvrir la baguette, tartiner de mayonnaise et sriracha, garnir de poulet, crudités et coriandre.'],
+  nv13: [E_RIZ, 'Mélanger le miso, le miel et 1 c. à soupe d\'eau, en badigeonner le saumon.', 'Cuire au four à 200 °C 12 min (ou sous le grill 8 à 10 min) : le dessus doit être caramélisé.', 'Cuire les edamame 3 min dans l\'eau bouillante. Servir avec le riz.'],
+  nv14: ['Œuf mollet : 6 min 30 dans l\'eau bouillante, puis dans l\'eau froide, et l\'écaler.', 'Faire chauffer le bouillon avec la sauce soja et les champignons émincés, 5 min.', 'Cuire le poulet 6 à 7 min par face dans une poêle, le trancher.', 'Cuire les nouilles selon le paquet, égoutter.', 'Dans un grand bol : nouilles, bouillon chaud, épinards (ils cuisent dans le bouillon), poulet, l\'œuf coupé en deux, oignon nouveau.'],
+  nv15: [E_PATES + ' Ajouter le brocoli en petits bouquets dans la même eau 4 min avant la fin.', 'Pendant ce temps, faire dorer la chair à saucisse émiettée avec l\'ail haché 6 à 8 min dans l\'huile.', 'Mélanger pâtes, brocoli et saucisse avec un peu d\'eau de cuisson et le parmesan.'],
+  nv16: ['Faire chauffer le bouillon et le garder chaud.', 'Faire revenir l\'oignon dans la moitié du beurre 3 min, ajouter le riz et remuer 1 min.', 'Ajouter le bouillon louche par louche en remuant, chaque fois qu\'il est absorbé, pendant 18 min.', 'Ajouter les crevettes les 3 dernières minutes.', 'Hors du feu : le reste du beurre, le parmesan, le zeste et un peu de jus du citron.'],
+  nv17: ['Couper l\'aubergine en dés et la faire dorer 10 min dans l\'huile, saler.', 'Ajouter les tomates concassées, mijoter 10 min.', E_PATES, 'Mélanger les pâtes avec la sauce, servir avec la ricotta émiettée et le basilic.'],
+  nv18: ['Préchauffer le four à 200 °C.', 'Cuire les gnocchis 2 à 3 min dans l\'eau bouillante (ils remontent quand ils sont cuits), égoutter.', 'Les mélanger avec la sauce tomate dans un plat, ajouter la mozzarella en morceaux et le parmesan.', 'Gratiner 10 à 12 min, ajouter le basilic.'],
+  nv19: [E_PATES, 'Faire dorer le poulet en morceaux 6 à 7 min dans l\'huile, ajouter l\'ail haché et une pincée de piment 1 min.', 'Ajouter les tomates concassées, mijoter 8 min.', 'Mélanger avec les pâtes, servir avec le parmesan.'],
+  nv20: ['Cuire le poulet 6 à 7 min par face dans une poêle, le couper en lamelles.', 'Couper la salade, ajouter la sauce César et bien mélanger.', 'Ajouter le poulet, les croûtons et le parmesan en copeaux.'],
+  nv21: ['Mariner le poulet en cubes 20 min avec l\'huile, le jus de citron, sel, poivre et origan si vous en avez.', 'Tzatziki : râper le concombre, le presser pour enlever l\'eau, le mélanger au yaourt avec sel (et ail si vous aimez).', 'Cuire le poulet 8 min dans une poêle chaude (ou en brochettes au four).', 'Chauffer la pita, garnir de poulet, tomate, oignon rouge et tzatziki.'],
+  nv22: [E_RIZ, 'Cuire le poulet 6 à 7 min par face, avec du cumin ou du paprika, puis le couper.', 'Rincer les haricots noirs et le maïs.', 'Dans un bol : riz, poulet, haricots, maïs, avocat en dés, salsa et un filet de citron.'],
+  nv23: ['Cuire le poulet en lanières 6 min dans une poêle avec le poivron et l\'oignon émincés.', 'Sur une tortilla : cheddar, garniture, encore un peu de cheddar, puis la deuxième tortilla par-dessus.', 'Cuire 2 à 3 min par face à la poêle à feu moyen, jusqu\'à ce que le fromage fonde.', 'Couper en parts, servir avec la salsa.'],
+  nv24: ['Couper le bœuf, le poivron et l\'oignon en lanières.', 'Saisir le bœuf 2 min à feu très vif dans l\'huile, le réserver.', 'Faire sauter les légumes 5 min, remettre le bœuf avec les épices fajitas et 2 c. à soupe d\'eau, 1 min.', 'Chauffer les tortillas, garnir, ajouter le yaourt grec.'],
+  nv25: ['Aplatir le poulet, le passer dans l\'œuf battu puis la chapelure.', 'Le dorer 4 min par face dans l\'huile chaude (ou Air Fryer 200 °C, 12 à 15 min).', 'Mettre le cheddar dessus 1 min pour qu\'il fonde.', 'Toaster le pain, garnir : sauce, salade, tomate, poulet.'],
+  nv26: ['Faire revenir l\'oignon et le poivron émincés 5 min dans l\'huile.', 'Ajouter les tomates, sel, poivre (et cumin, paprika si vous en avez), mijoter 10 min.', 'Creuser des petits puits, y casser les œufs, couvrir et cuire 6 à 8 min jusqu\'à ce que les blancs soient pris.', 'Parsemer de feta, servir avec la pita chaude.'],
+  nv27: ['Mariner le poulet en cubes au moins 20 min avec le yaourt et la moitié de la pâte tikka masala.', E_RIZ, 'Faire dorer le poulet 6 min dans une poêle huilée, le réserver.', 'Faire revenir l\'oignon 3 min, ajouter le reste de pâte, les tomates, mijoter 10 min.', 'Remettre le poulet et la crème, 3 min. Servir avec le riz.'],
+  nv28: ['Cuire les nouilles soba selon le paquet (4 à 5 min), les rincer à l\'eau froide.', 'Cuire le brocoli 5 min à la vapeur.', 'Rouler le dessus du saumon dans le sésame, le cuire 4 min côté peau puis 2 min côté sésame à feu moyen.', 'Servir le saumon sur les nouilles et le brocoli, arroser de sauce soja.'],
+  nv29: ['Émincer le chou très finement.', 'Mélanger la farine, les œufs et 80 ml d\'eau, puis le chou.', 'Dans une poêle huilée à feu moyen, étaler la pâte en galette épaisse, poser les tranches de poitrine dessus.', 'Cuire 5 min, retourner (s\'aider d\'une assiette), cuire 5 min.', 'Napper de sauce okonomiyaki et de mayonnaise.'],
+  nv30: [E_RIZ_SUSHI, 'Saisir le thon 1 min par face dans une poêle très chaude (l\'intérieur reste rose), le trancher.', 'Cuire les edamame 3 min, couper l\'avocat et le concombre.', 'Disposer sur le riz, arroser de sauce soja, ajouter le sésame et la mayonnaise (avec un peu de sriracha si vous aimez).'],
+  nv31: [E_RIZ + ' Le laisser tiédir.', 'Couper le saumon (très frais) en petits dés, ainsi que l\'avocat et la mangue décongelée.', 'Mélanger avec la sauce soja et le jus du citron, garder au frais 10 min.', 'Servir sur le riz.'],
+  nv32: [E_RIZ, 'Cuire les haricots verts 8 min dans l\'eau bouillante salée.', 'Faire fondre le beurre, ajouter l\'ail haché 30 s, puis les crevettes 2 à 3 min jusqu\'à ce qu\'elles soient roses.', 'Arroser de jus de citron. Servir avec le riz et les haricots.'],
+  nv33: [E_RIZ, 'Couper le bœuf en fines lanières, le mélanger avec la fécule.', 'Cuire le brocoli 3 min dans l\'eau bouillante.', 'Saisir le bœuf 2 min à feu très vif avec l\'ail, ajouter le brocoli, la sauce huître, la sauce soja et 3 c. à soupe d\'eau, 2 min.'],
+  nv34: ['Sauce : mélanger le tahini, la sauce soja et 2 c. à soupe d\'eau chaude (et un peu d\'huile pimentée si vous aimez).', 'Faire dorer le bœuf haché 5 min en l\'émiettant.', 'Cuire les nouilles selon le paquet, ajouter les épinards 30 s avant d\'égoutter.', 'Dans le bol : sauce au fond, nouilles et épinards, bœuf, oignon nouveau. Mélanger avant de manger.']
+};
+function etapesHtml(id) {
+  var e = ETAPES[id];
+  if (!e) return '';
+  return '<h4>Préparation</h4><ol class="steps">' + e.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ol>' +
+    '<div class="macro-line">Touchez une étape pour la cocher.</div>';
+}
+function wireEtapes() {
+  document.querySelectorAll('#sheetBody .steps li').forEach(function(li){
+    li.addEventListener('click', function(){ li.classList.toggle('done'); });
   });
 }
 
@@ -1125,6 +1292,7 @@ function openRecipe(id) {
   h += '<h4>Ingrédients (1 portion)</h4><ul class="ing-list">' + r.ingredients.map(function(i){
     return '<li><span>' + esc(joli(i.nom)) + '</span><span>' + fmtQte(i.qte, i.unite) + '</span></li>';
   }).join('') + '</ul>';
+  h += etapesHtml(r.id);
   h += avisHtml(r);
   if (PICK) {
     h += '<div class="btn-col"><button class="primary" type="button" data-choose>Choisir pour ' + JOUR_LABEL[PICK.jour].toLowerCase() + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</button></div>';
@@ -1138,6 +1306,7 @@ function openRecipe(id) {
   }
   openSheet(h);
   wireAvis(r, function(){ if (SHEET && SHEET.kind === 'recipe' && SHEET.id === id) openRecipe(id); });
+  wireEtapes();
   document.querySelector('#sheetBody [data-choose]').addEventListener('click', function(e){
     var jour = PICK ? PICK.jour : document.getElementById('pickJour').value;
     var slot = PICK ? PICK.slot : document.getElementById('pickSlot').value;
