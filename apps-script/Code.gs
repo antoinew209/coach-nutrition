@@ -1741,15 +1741,16 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
     try { corps = JSON.parse(rep.getContentText() || '{}'); } catch (e) {}
     if (Array.isArray(corps)) corps = corps[0] || {}; // les erreurs arrivent parfois dans un tableau
     var msg = corps.error && corps.error.message ? String(corps.error.message).slice(0, 160) : '';
-    if (code === 404 || code === 429) { dernier = code === 429 ? 'quota' : 'modele'; continue; }
+    // modele absent, quota epuise ou modele sature (503 « high demand », vu le 01/12) : modele suivant
+    if (code === 404 || code === 429 || code === 503 || code === 500) { dernier = code === 404 ? 'modele' : code === 429 ? 'quota' : 'sature'; continue; }
     if (code === 400 && /api key/i.test(msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee (' + code + (msg ? ' : ' + msg : '') + ')');
-    if (code === 503 || code === 500) throw new Error('service IA surcharge, reessayez dans un instant');
     if (code !== 200) throw new Error('service IA indisponible (' + code + (msg ? ' : ' + msg : '') + ')');
     var t = texteGemini_(corps);
     if (!t) throw new Error(corps.status && corps.status !== 'completed' ? 'estimation incomplete, reessayez' : 'l\'IA n\'a pas pu estimer ce plat');
     try { return JSON.parse(t); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
   }
-  throw new Error(dernier === 'quota' ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal' : 'modele IA introuvable');
+  throw new Error(dernier === 'quota' ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal'
+    : dernier === 'sature' ? 'service IA surcharge, reessayez dans un instant' : 'modele IA introuvable');
 }
 // A lancer depuis l'editeur (menu des fonctions > testGemini > Executer) : montre dans le journal
 // la reponse brute de Google pour chaque modele, sans afficher la cle.
@@ -1772,8 +1773,9 @@ function testGemini() {
 }
 
 function texteGemini_(corps) {
-  var t = (corps.steps || []).filter(function (s) { return s.type === 'model_output'; }).map(function (s) {
-    return (s.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
+  var t = (corps.steps || []).filter(function (s) { return s.type !== 'thought' && s.content; }).map(function (s) {
+    return (s.content || []).filter(function (c) { return (!c.type || c.type === 'text') && typeof c.text === 'string'; })
+      .map(function (c) { return c.text; }).join('');
   }).join('');
   if (!t && corps.output_text) t = corps.output_text;
   if (!t && corps.candidates && corps.candidates[0]) {
