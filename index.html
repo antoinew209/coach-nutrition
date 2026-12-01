@@ -2125,8 +2125,32 @@ document.getElementById('calcNeedsBtn').addEventListener('click', function(){
 // ---------------------------------------------------------------------------
 // Sport : séances habituelles, confirmation du jour
 // ---------------------------------------------------------------------------
-var SPORT_LABEL = {musculation:'Musculation', course:'Course', velo:'Vélo', autre:'Sport'};
-var SPORT_ICON = {musculation:'🏋️', course:'🏃', velo:'🚴', autre:'💪'};
+var SPORT_LABEL = {musculation:'Musculation', course:'Course', velo:'Vélo', autre:'Sport',
+  'lm-strength':'Les Mills Strength Development', 'lm-bodypump':'Les Mills BODYPUMP', 'course-base':'Course base'};
+var SPORT_ICON = {musculation:'🏋️', course:'🏃', velo:'🚴', autre:'💪', 'lm-strength':'🏋️', 'lm-bodypump':'🏋️', 'course-base':'🏃'};
+// Séances proposées (demande user 01/12) en tête de liste, puis les types génériques. La durée reste modifiable.
+var SPORT_PRESETS = [
+  {type:'lm-strength', duree:45, label:'Les Mills Strength Development'},
+  {type:'lm-bodypump', duree:60, label:'Les Mills BODYPUMP'},
+  {type:'course-base', duree:30, label:'Course base 30 min'},
+  {type:'course-base', duree:45, label:'Course base 45 min'},
+  {type:'course-base', duree:60, label:'Course base 60 min'}
+];
+var SPORT_GENERIQUES = ['musculation', 'course', 'velo', 'autre'];
+function sportOptionsHtml(e) {
+  var choisi = -1;
+  if (e) SPORT_PRESETS.forEach(function(p, i){ if (choisi < 0 && p.type === e.type && p.duree === e.dureeMin) choisi = i; });
+  if (e && choisi < 0) SPORT_PRESETS.forEach(function(p, i){ if (choisi < 0 && p.type === e.type) choisi = i; });
+  return '<optgroup label="Mes séances">' + SPORT_PRESETS.map(function(p, i){
+    return '<option value="' + p.type + '|' + p.duree + '"' + (i === choisi ? ' selected' : '') + '>' + p.label + '</option>';
+  }).join('') + '</optgroup><optgroup label="Autre séance">' + SPORT_GENERIQUES.map(function(k){
+    return '<option value="' + k + '|"' + (choisi < 0 && e && e.type === k ? ' selected' : '') + '>' + SPORT_LABEL[k] + '</option>';
+  }).join('') + '</optgroup>';
+}
+// Au changement de séance, la durée prend celle de la proposition.
+function wireSportSelect(sel, duree) {
+  sel.addEventListener('change', function(){ var d = sel.value.split('|')[1]; if (d && duree) duree.value = d; });
+}
 var SPORT_SLOTS = ['dejeuner', 'diner', 'collation'];
 function facteurTxt(f) { return String(f).replace('.', ','); }
 function localIso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -2154,9 +2178,8 @@ function renderSportToday() {
     html += '<div class="sport-mini"><span>Pas de sport aujourd\'hui</span>' +
       '<button class="link" type="button" data-sport="confirme">Finalement si</button></div>';
   } else if (SPORT_FORM) {
-    html += '<h3>Séance aujourd\'hui</h3><div class="habit-row"><select id="sportAddType">' +
-      Object.keys(SPORT_LABEL).map(function(k){ return '<option value="' + k + '">' + SPORT_LABEL[k] + '</option>'; }).join('') +
-      '</select><input type="number" id="sportAddDuree" min="10" max="300" step="5" value="60"> min</div>' +
+    html += '<h3>Séance aujourd\'hui</h3><div class="habit-row"><select id="sportAddType">' + sportOptionsHtml(null) +
+      '</select><input type="number" id="sportAddDuree" min="10" max="300" step="5" value="' + SPORT_PRESETS[0].duree + '"> min</div>' +
       '<div class="btn-row"><button class="primary" type="button" data-sport="ajoute">Ajouter</button>' +
       '<button class="secondary" type="button" data-sport="fermer">Fermer</button></div>';
   } else {
@@ -2165,6 +2188,8 @@ function renderSportToday() {
     return;
   }
   el.innerHTML = html + '</div>';
+  var st = document.getElementById('sportAddType');
+  if (st) wireSportSelect(st, document.getElementById('sportAddDuree'));
   wireSportToday(el, t.jour);
 }
 function wireSportToday(el, jour) {
@@ -2173,7 +2198,7 @@ function wireSportToday(el, jour) {
       var action = b.getAttribute('data-sport');
       if (action === 'ouvrir' || action === 'fermer') { SPORT_FORM = action === 'ouvrir'; renderSportToday(); return; }
       var args = [jour, action];
-      if (action === 'ajoute') args.push(document.getElementById('sportAddType').value, Number(document.getElementById('sportAddDuree').value));
+      if (action === 'ajoute') args.push(document.getElementById('sportAddType').value.split('|')[0], Number(document.getElementById('sportAddDuree').value));
       // optimiste : la réponse s'affiche tout de suite, même hors ligne
       var sp = STATE.week.sport = STATE.week.sport || {};
       if (action === 'ajoute') sp[jour] = {type: args[2], dureeMin: args[3], statut: 'confirme', source: 'ajout'};
@@ -2286,20 +2311,19 @@ function renderHabits() {
   document.getElementById('habitsEditor').innerHTML = JOURS.map(function(j){
     var e = h[j];
     return '<div class="habit-row"><span>' + JOUR_LABEL[j] + '</span>' +
-      '<select data-habit-type="' + j + '"><option value="">Repos</option>' +
-      Object.keys(SPORT_LABEL).map(function(k){ return '<option value="' + k + '"' + (e && e.type === k ? ' selected' : '') + '>' + SPORT_LABEL[k] + '</option>'; }).join('') +
+      '<select data-habit-type="' + j + '"><option value="">Repos</option>' + sportOptionsHtml(e) +
       '</select><input type="number" data-habit-duree="' + j + '" min="10" max="300" step="5" value="' + (e ? e.dureeMin : 60) + '"' + (e ? '' : ' disabled') + ' title="Durée (min)"></div>';
   }).join('');
   document.querySelectorAll('[data-habit-type]').forEach(function(sel){
-    sel.addEventListener('change', function(){
-      document.querySelector('[data-habit-duree="' + sel.getAttribute('data-habit-type') + '"]').disabled = !sel.value;
-    });
+    var duree = document.querySelector('[data-habit-duree="' + sel.getAttribute('data-habit-type') + '"]');
+    wireSportSelect(sel, duree);
+    sel.addEventListener('change', function(){ duree.disabled = !sel.value; });
   });
 }
 document.getElementById('saveHabitsBtn').addEventListener('click', function(){
   var h = {};
   JOURS.forEach(function(j){
-    var type = document.querySelector('[data-habit-type="' + j + '"]').value;
+    var type = document.querySelector('[data-habit-type="' + j + '"]').value.split('|')[0];
     h[j] = type ? {type: type, dureeMin: Number(document.querySelector('[data-habit-duree="' + j + '"]').value) || 60} : null;
   });
   STATE.sportHabits = h;

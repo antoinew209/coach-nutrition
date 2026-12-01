@@ -1457,9 +1457,19 @@ function ajusteRepas_(db) {
 // Le matin, l'utilisateur confirme ou annule ; une seance remontee par Apple Sante confirme d'elle-meme.
 // statut : 'prevu' (habitude, pas de reponse = maintenu), 'confirme', 'annule'.
 // ---------------------------------------------------------------------------
+// Seances proposees par le user (01/12) : Les Mills Strength Development, Les Mills BODYPUMP,
+// course base (endurance fondamentale, allure facile) de 30/45/60 min. MET = valeurs moyennes.
 var SPORT_TYPES = {musculation: {label: 'Musculation', met: 5.0}, course: {label: 'Course', met: 9.8},
-  velo: {label: 'Vélo', met: 7.5}, autre: {label: 'Sport', met: 6.0}};
+  velo: {label: 'Vélo', met: 7.5}, autre: {label: 'Sport', met: 6.0},
+  'lm-strength': {label: 'Les Mills Strength Development', met: 5.0},
+  'lm-bodypump': {label: 'Les Mills BODYPUMP', met: 6.0},
+  'course-base': {label: 'Course base', met: 8.8}};
 var SPORT_SLOTS = ['dejeuner', 'diner', 'collation'];
+// « Séance de musculation », mais « Séance Les Mills BODYPUMP » pour une séance nommée.
+function seanceTxt_(type) {
+  var l = SPORT_TYPES[type].label;
+  return /^lm-/.test(type) ? 'Séance ' + l : 'Séance de ' + l.toLowerCase();
+}
 var SPORT_PART = {'perte-gras': 0.5, 'maintien': 1.0, 'prise-muscle': 1.0};
 var SPORT_FACTEUR_MAX = 1.6;
 
@@ -1560,6 +1570,8 @@ function normalizeExtra_(id, type, kcal, label, qte) {
 // Type de seance a partir du libelle Apple Sante / Garmin / Basic-Fit.
 function sportTypeDe_(libelle) {
   var t = norm_(libelle);
+  if (/bodypump|body pump/.test(t)) return 'lm-bodypump';
+  if (/strength development/.test(t)) return 'lm-strength';
   if (/course|run|jog|footing|trail/.test(t)) return 'course';
   if (/muscu|strength|force|weight|halter|functional|fonctionnel|crossfit|hiit/.test(t)) return 'musculation';
   if (/velo|cycl|bike|spinning|biking/.test(t)) return 'velo';
@@ -2051,7 +2063,7 @@ function rappels() {
     if (!soir) {
       var s = db.week.sport[JOURS[idx]];
       if (db.notifs.sport && s && s.statut === 'prevu') {
-        parts.push('Séance de ' + SPORT_TYPES[s.type].label.toLowerCase() + ' prévue aujourd\'hui (' + s.dureeMin + ' min) : confirmez ou annulez dans l\'app.');
+        parts.push(seanceTxt_(s.type) + ' prévue aujourd\'hui (' + s.dureeMin + ' min) : confirmez ou annulez dans l\'app.');
       }
       if (idx === 0 && db.notifs.courses) parts.push(coursesText_(db));
       if (db.notifs.pesee && !peseeRecente_(db, 3)) parts.push('Pas de pesée depuis 3 jours : pensez à vous peser.');
@@ -2093,7 +2105,7 @@ function demainText_(db, jour) {
   if (!bouts.length) return '';
   var txt = 'Demain : ' + bouts.join(', ') + '.';
   var sp = db.week.sport[jour], f = sportFacteurs_(db)[jour];
-  if (sp && f) txt += ' Séance de ' + SPORT_TYPES[sp.type].label.toLowerCase() + ' (' + sp.dureeMin + ' min) : portions ×' + String(f.facteur).replace('.', ',') + '.';
+  if (sp && f) txt += ' ' + seanceTxt_(sp.type) + ' (' + sp.dureeMin + ' min) : portions ×' + String(f.facteur).replace('.', ',') + '.';
   if (db.week.schedule[jour] === 'long') txt += ' Journée batch : prévoyez du temps pour cuisiner.';
   return txt;
 }
