@@ -65,6 +65,9 @@
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
+  .ask-ai{display:flex;gap:8px;margin:0 0 6px;}
+  .ask-ai-btn{flex:1;text-align:center;border:1px solid var(--border);border-radius:10px;padding:9px 4px;font-size:0.86rem;font-weight:600;color:var(--accent);background:#fff;text-decoration:none;}
+  .ask-ai-btn.off{opacity:0.45;}
   .ia-photo{width:100%;margin:2px 0 6px;}
   .ia-btn{width:100%;margin:10px 0 4px;}
   .ia-thumb{display:block;max-width:100%;max-height:180px;border-radius:12px;margin:6px 0;object-fit:cover;}
@@ -856,7 +859,17 @@ function openFoodSearch(jour, slot) {
   foodResults();
 }
 
-// --- Saisie libre : le nom du plat et ses kcal (estimées par exemple avec l'app Claude) ---
+// --- Saisie libre : le nom du plat et ses kcal, estimées au besoin par une IA ouverte dans un
+// nouvel onglet avec la question déjà posée (choix du user 01/12 : gratuit, sans clé d'API) ---
+var IA_LIENS = [
+  {k: 'chatgpt', label: 'ChatGPT', url: 'https://chatgpt.com/?q='},
+  {k: 'perplexity', label: 'Perplexity', url: 'https://www.perplexity.ai/search?q='},
+  {k: 'claude', label: 'Claude', url: 'https://claude.ai/new?q='}
+];
+function questionKcal(plat) {
+  return 'Combien de calories dans : ' + String(plat || '').trim() + ' ? Donne le détail par aliment (quantité estimée, kcal) ' +
+    'en comptant l\'huile et les sauces probables, puis le total en kcal sur une ligne à part.';
+}
 function openSaisieLibre(nom) {
   var jour = SHEET.jour, slot = SHEET.slot;
   SHEET = {kind: 'food-libre', jour: jour, slot: slot};
@@ -865,11 +878,25 @@ function openSaisieLibre(nom) {
     '<h2>Mon plat</h2>' +
     '<label for="libreNom">Ce que j\'ai mangé</label><input type="text" id="libreNom" maxlength="120" value="' + esc(nom) + '" placeholder="ex. assiette de pâtes aux épinards">' +
     '<label for="libreKcal">Calories (kcal)</label><input type="number" class="ia-kcal" id="libreKcal" min="1" max="3000" step="10" inputmode="numeric">' +
-    '<p class="macro-line">Pas sûr ? Demandez à l\'app Claude « combien de kcal dans … » (avec une photo si vous voulez), puis tapez le total ici.</p>' +
+    '<p class="macro-line" style="margin-bottom:6px;">Pas sûr ? Demandez à une IA (la question est déjà écrite), puis revenez taper le total :</p>' +
+    '<div class="ask-ai">' + IA_LIENS.map(function(l){ return '<a class="ask-ai-btn" target="_blank" rel="noopener" data-ia="' + l.k + '" href="#">' + l.label + '</a>'; }).join('') + '</div>' +
     '<div class="btn-col"><button class="primary" type="button" id="libreAdd">Ajouter au ' + slotLabel(slot).toLowerCase() + '</button>' +
     '<button class="secondary" type="button" id="libreBack">‹ Retour</button></div>');
-  var k = document.getElementById('libreKcal');
-  (nom ? k : document.getElementById('libreNom')).focus();
+  var k = document.getElementById('libreKcal'), champNom = document.getElementById('libreNom');
+  var majLiens = function(){
+    var q = questionKcal(champNom.value);
+    document.querySelectorAll('#sheetBody [data-ia]').forEach(function(a){
+      var l = IA_LIENS.filter(function(x){ return x.k === a.getAttribute('data-ia'); })[0];
+      a.href = l.url + encodeURIComponent(q);
+      a.classList.toggle('off', !champNom.value.trim());
+    });
+  };
+  champNom.addEventListener('input', majLiens);
+  majLiens();
+  document.querySelectorAll('#sheetBody [data-ia]').forEach(function(a){
+    a.addEventListener('click', function(e){ if (!champNom.value.trim()) { e.preventDefault(); showToast('Écrivez d\'abord ce que vous avez mangé.'); champNom.focus(); } });
+  });
+  (nom ? k : champNom).focus();
   document.getElementById('libreBack').addEventListener('click', function(){ openFoodSearch(jour, slot); });
   document.getElementById('libreAdd').addEventListener('click', function(){
     var n = document.getElementById('libreNom').value.trim(), kcal = Math.round(Number(k.value));
@@ -976,7 +1003,7 @@ function foodResults(offItems, offMsg) {
     }).filter(function(f){ var c = cleFood(f); if (vus[c]) return false; vus[c] = true; return true; });
     if (base.length || plats.length) h += '<div class="food-list">' + base.concat(plats).map(add).join('') + '</div>';
     if (STATE.ia) h += '<button class="primary ia-btn" type="button" id="iaBtn">✨ Estimer « ' + esc(document.getElementById('foodQ').value.trim()) + ' » avec l\'IA</button>';
-    h += '<button class="secondary ia-btn" type="button" id="libreBtn">✏️ Ajouter « ' + esc(document.getElementById('foodQ').value.trim()) + ' » en tapant les kcal</button>';
+    h += '<button class="secondary ia-btn" type="button" id="libreBtn">✏️ « ' + esc(document.getElementById('foodQ').value.trim()) + ' » : demander les kcal à une IA ou les taper</button>';
     if (offItems) {
       h += '<h4>Produits (Open Food Facts)</h4>' + (offItems.length ? '<div class="food-list">' + offItems.map(add).join('') + '</div>' : '<p class="macro-line">Aucun produit trouvé.</p>');
     } else {
