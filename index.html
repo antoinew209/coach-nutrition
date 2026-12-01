@@ -1382,7 +1382,10 @@ function openMeal(jour, slot, refresh) {
   var abs = absent(STATE.week.weekStart, jour, slot);
   if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🍽️ Rien à cuisiner</h2>' +
     '<p class="macro-line">Resto, plat acheté tout prêt, invité… : ce repas n\'est pas sur la liste de courses.</p>';
-  h += '<div class="btn-col"><button class="' + (abs ? 'primary' : 'secondary') + '" type="button" data-act="absent">' + (abs ? '↩ Finalement je cuisine' : '🍽️ Rien à cuisiner (resto, tout prêt…)') + '</button>' +
+  // Rien à cuisiner aujourd'hui (ou un jour passé) : on note ce qu'on a mangé à la place
+  var t0 = todayJour(), passeOuAuj = STATE.week.weekStart === t0.weekStart && JOURS.indexOf(jour) <= JOURS.indexOf(t0.jour);
+  h += '<div class="btn-col">' + (abs && passeOuAuj ? '<button class="primary" type="button" data-act="noter">＋ Noter ce que j\'ai mangé</button>' : '') +
+    '<button class="' + (abs && !passeOuAuj ? 'primary' : 'secondary') + '" type="button" data-act="absent">' + (abs ? '↩ Finalement je cuisine' : '🍽️ Rien à cuisiner (resto, tout prêt…)') + '</button>' +
     (abs ? '</div>' : '') +
     (abs ? '' : '<button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>') +
     (abs ? '' : '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>');
@@ -1408,6 +1411,8 @@ function openMeal(jour, slot, refresh) {
     basculeAbsence(STATE.week.weekStart, jour, slot);
     openMeal(jour, slot, true);
   });
+  var noter = body.querySelector('[data-act="noter"]');
+  if (noter) noter.addEventListener('click', function(){ openFoodSearch(jour, slot); });
   if (abs) return;
   body.querySelector('[data-act="random"]').addEventListener('click', function(e){
     e.target.disabled = true; e.target.textContent = 'Recherche…';
