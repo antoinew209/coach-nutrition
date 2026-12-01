@@ -664,10 +664,14 @@ function mealInfo(jour, slotKey) {
     kcal: meal ? Math.round(meal.kcal * pp * fx) : 0,
     portionsTotal: total};
 }
+function logsRepas(jour, k) { return (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; }); }
 function mealRow(jour, slotKey) {
   if (absent(STATE.week.weekStart, jour, slotKey)) {
+    var notes = logsRepas(jour, slotKey), kc = notes.reduce(function(a, x){ return a + x.kcal; }, 0);
     return '<div class="row-tap row-off" data-open="' + jour + '|' + slotKey + '"><span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
-      '<div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div></div><span class="chev">›</span></div>';
+      '<div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div>' +
+      '<div class="row-sub">' + (notes.length ? notes.map(function(x){ return esc(x.label || 'Repas'); }).join(', ') + ' · ' + nb(kc) + ' kcal'
+        : 'Touchez pour noter ce que vous mangerez') + '</div></div><span class="chev">›</span></div>';
   }
   var mi = mealInfo(jour, slotKey), sub = [];
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
@@ -1380,12 +1384,19 @@ function openMeal(jour, slot, refresh) {
     h += avisHtml(m);
   }
   var abs = absent(STATE.week.weekStart, jour, slot);
+  // Rien à cuisiner : on note ce qu'on a mangé à la place, ou à l'avance ce qu'on va manger (resto
+  // jeudi midi, demande user 01/12) ; les autres repas de ce jour-là s'ajustent comme d'habitude.
+  var t0 = todayJour(), aVenir = STATE.week.weekStart === t0.weekStart && JOURS.indexOf(jour) > JOURS.indexOf(t0.jour);
+  var notes = logsRepas(jour, slot);
   if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🍽️ Rien à cuisiner</h2>' +
-    '<p class="macro-line">Resto, plat acheté tout prêt, invité… : ce repas n\'est pas sur la liste de courses.</p>';
-  // Rien à cuisiner aujourd'hui (ou un jour passé) : on note ce qu'on a mangé à la place
-  var t0 = todayJour(), passeOuAuj = STATE.week.weekStart === t0.weekStart && JOURS.indexOf(jour) <= JOURS.indexOf(t0.jour);
-  h += '<div class="btn-col">' + (abs && passeOuAuj ? '<button class="primary" type="button" data-act="noter">＋ Noter ce que j\'ai mangé</button>' : '') +
-    '<button class="' + (abs && !passeOuAuj ? 'primary' : 'secondary') + '" type="button" data-act="absent">' + (abs ? '↩ Finalement je cuisine' : '🍽️ Rien à cuisiner (resto, tout prêt…)') + '</button>' +
+    '<p class="macro-line">Resto, plat acheté tout prêt, invité… : ce repas n\'est pas sur la liste de courses.</p>' +
+    (notes.length ? '<div class="food-notes">' + notes.map(function(x){
+      return '<div class="extra-line"><span>' + esc(x.label || 'Repas') + (x.qte ? ' <span class="j-q">· ' + esc(x.qte) + '</span>' : '') + '</span>' +
+        '<span class="j-r">' + nb(x.kcal) + ' kcal<button class="link" type="button" data-rm-note="' + esc(x.id) + '" aria-label="Retirer">✕</button></span></div>';
+    }).join('') + '</div>' : '');
+  h += '<div class="btn-col">' + (abs ? '<button class="primary" type="button" data-act="noter">＋ ' +
+      (notes.length ? 'Ajouter autre chose' : aVenir ? 'Noter ce que je vais manger' : 'Noter ce que j\'ai mangé') + '</button>' : '') +
+    '<button class="secondary" type="button" data-act="absent">' + (abs ? '↩ Finalement je cuisine' : '🍽️ Rien à cuisiner (resto, tout prêt…)') + '</button>' +
     (abs ? '</div>' : '') +
     (abs ? '' : '<button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>') +
     (abs ? '' : '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>');
@@ -1413,6 +1424,16 @@ function openMeal(jour, slot, refresh) {
   });
   var noter = body.querySelector('[data-act="noter"]');
   if (noter) noter.addEventListener('click', function(){ openFoodSearch(jour, slot); });
+  body.querySelectorAll('[data-rm-note]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var id = b.getAttribute('data-rm-note'), ex = STATE.week.extras || {};
+      ex[jour] = (ex[jour] || []).filter(function(y){ return y.id !== id; }); // optimiste
+      render(); openMeal(jour, slot, true);
+      run('removeExtra', [jour, id], {queueable:true, queueKey:'extra:' + id}).then(function(result){
+        if (result) { STATE = result; render(); if (SHEET && SHEET.kind === 'meal') openMeal(jour, slot, true); }
+      }).catch(function(err){ showToast('Erreur : ' + err.message); });
+    });
+  });
   if (abs) return;
   body.querySelector('[data-act="random"]').addEventListener('click', function(e){
     e.target.disabled = true; e.target.textContent = 'Recherche…';
