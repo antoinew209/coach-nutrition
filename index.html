@@ -86,7 +86,6 @@
   .row-ic:active{background:var(--accent-light);}
   .row-ic:disabled{opacity:0.6;}
   .row-off .row-name{color:var(--muted);font-weight:400;}
-  .abs-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px;font-size:var(--fs-petit);color:var(--muted);}
   .abs-chip{border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer;}
   .abs-chip.on{background:var(--accent);border-color:var(--accent);color:#fff;}
   .courses-head{display:block;}
@@ -200,6 +199,7 @@
   .row-main{flex:1;min-width:0;}
   .row-name{font-size:0.9rem;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
   .row-sub{font-size:0.72rem;color:var(--muted);margin-top:1px;}
+  .row-sub .abs-chip{display:inline-block;margin:4px 6px 0 0;padding:2px 10px;font-size:var(--fs-petit);font-weight:500;}
   .row-kcal{font-size:0.75rem;color:var(--muted);flex:none;text-align:right;white-space:nowrap;}
   .chev{color:#b5c0b8;flex:none;}
   .today-meals .row-name{font-size:var(--fs-texte);}
@@ -666,19 +666,26 @@ function mealInfo(jour, slotKey) {
     portionsTotal: total};
 }
 function logsRepas(jour, k) { return (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; }); }
-function mealRow(jour, slotKey) {
+// Puce « Rien à cuisiner » posée sur la ligne du repas (demande user 03/12), branchée par wireAbsChips
+function puceAbs(weekStart, jour, k) {
+  var on = absent(weekStart, jour, k);
+  return '<button type="button" class="abs-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-abs="' + weekStart + '|' + jour + '|' + k + '">🍽️ Rien à cuisiner</button>';
+}
+// avecPuce : cartes des jours suivants (sur Aujourd'hui, la puce est dans l'en-tête du repas)
+function mealRow(jour, slotKey, avecPuce) {
+  var puce = avecPuce ? puceAbs(STATE.week.weekStart, jour, slotKey) : '';
   if (absent(STATE.week.weekStart, jour, slotKey)) {
     var notes = logsRepas(jour, slotKey), kc = notes.reduce(function(a, x){ return a + x.kcal; }, 0);
     return '<div class="row-tap row-off" data-open="' + jour + '|' + slotKey + '"><span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
-      '<div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div>' +
-      '<div class="row-sub">' + (notes.length ? notes.map(function(x){ return esc(x.label || 'Repas'); }).join(', ') + ' · ' + nb(kc) + ' kcal'
-        : 'Touchez pour noter ce que vous mangerez') + '</div></div><span class="chev">›</span></div>';
+      '<div class="row-main"><div class="row-name">' + (notes.length ? esc(notes.map(function(x){ return x.label || 'Repas'; }).join(', ')) + ' · ' + nb(kc) + ' kcal'
+        : avecPuce ? 'Touchez pour noter ce que vous mangerez' : '🍽️ Rien à cuisiner') + '</div>' +
+      (puce ? '<div class="row-sub">' + puce + '</div>' : '') + '</div><span class="chev">›</span></div>';
   }
   var mi = mealInfo(jour, slotKey), sub = [];
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
     '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) + (mi.n >= 2 ? ' <span class="duo">👥</span>' : '') : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
-    (aTester(mi.meal) ? '<div class="row-sub"><span class="new-tag">✨ Nouveau à tester</span></div>' : '') +
+    (aTester(mi.meal) || puce ? '<div class="row-sub">' + (aTester(mi.meal) ? '<span class="new-tag">✨ Nouveau à tester</span> ' : '') + puce + '</div>' : '') +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
     (mi.meal ? '<span class="row-acts"><button type="button" class="row-ic" data-rnd="' + jour + '|' + slotKey + '" aria-label="Un autre plat au hasard">🔀</button>' +
       '<button type="button" class="row-ic" data-pick="' + jour + '|' + slotKey + '" aria-label="Choisir dans mes recettes">📖</button></span>'
@@ -876,8 +883,7 @@ function slotJournalHtml(jour, k) {
   var pliable = logs.length || et, ouvert = REPAS_OUVERTS[jour + '|' + k];
   var prevu = actif && STATE.week.plan[jour] && STATE.week.plan[jour][k];
   // « Rien à cuisiner » sur la ligne du repas (demande user 03/12), sauf si le plat est coché mangé
-  var puce = prevu && !(et && et.statut === 'mange') ? '<button type="button" class="abs-chip' + (abs ? ' on' : '') + '" aria-pressed="' + !!abs + '" data-abs="' +
-    STATE.week.weekStart + '|' + jour + '|' + k + '">🍽️ Rien à cuisiner</button>' : '';
+  var puce = prevu && !(et && et.statut === 'mange') ? puceAbs(STATE.week.weekStart, jour, k) : '';
   if (pliable && !ouvert) {
     var resume = kc ? nb(kc) + ' kcal' : abs ? '' : et && et.statut === 'saute' ? 'Pas mangé' : '';
     return '<div class="j-slot"><div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b>' + puce + '<span>' + resume + ' ›</span></div></div>';
@@ -1295,8 +1301,8 @@ function renderPlanning() {
     var titre = iso === demain ? 'Demain' : e.w === 'next' ? dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); }) : JOUR_LABEL[e.j];
     return '<div class="card day-card" id="day-' + e.w + '-' + e.j + '">' +
       '<div class="day-head"><b>' + titre + '</b>' + tag +
-      '</div>' + absChipsHtml(e.ws, e.j) +
-      slotsActifs().map(function(s){ return e.w === 'cur' ? mealRow(e.j, s.key) : rowSuivante(e.j, s.key); }).join('') + '</div>';
+      '</div>' +
+      slotsActifs().map(function(s){ return e.w === 'cur' ? mealRow(e.j, s.key, true) : rowSuivante(e.j, s.key); }).join('') + '</div>';
   }).join('');
   if (suite > 0 || PLANNING_TOUT) el.innerHTML += '<button class="link" type="button" id="planningTout" style="margin:0 0 10px 2px;">' +
     (PLANNING_TOUT ? '▴ Moins de jours' : '▾ Voir la suite (' + suite + ' jour' + (suite > 1 ? 's' : '') + ')') + '</button>';
@@ -1311,12 +1317,13 @@ function renderPlanning() {
 // Repas de la semaine suivante (préparée dès le vendredi) : en lecture, la fiche montre la recette.
 function rowSuivante(jour, k) {
   var sv = STATE.suivante, m = sv.plan[jour] && sv.plan[jour][k];
-  if (absent(sv.weekStart, jour, k)) return '<div class="row-tap row-off"><span class="slot">' + SLOT_COURT[k] + '</span><div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div></div></div>';
+  var puce = puceAbs(sv.weekStart, jour, k);
+  if (absent(sv.weekStart, jour, k)) return '<div class="row-tap row-off"><span class="slot">' + SLOT_COURT[k] + '</span><div class="row-main"><div class="row-name">Pas de plat prévu</div><div class="row-sub">' + puce + '</div></div></div>';
   if (!m) return '';
   var n = (sv.personnes && sv.personnes[jour] && sv.personnes[jour][k]) || 1;
   return '<div class="row-tap" data-rec-next="' + m.id + '"><span class="slot">' + SLOT_COURT[k] + '</span>' +
     '<div class="row-main"><div class="row-name">' + esc(m.nom) + (n >= 2 ? ' <span class="duo">👥</span>' : '') + '</div>' +
-    (aTester(m) ? '<div class="row-sub"><span class="new-tag">✨ Nouveau à tester</span></div>' : '') + '</div><span class="chev">›</span></div>';
+    '<div class="row-sub">' + (aTester(m) ? '<span class="new-tag">✨ Nouveau à tester</span> ' : '') + puce + '</div></div><span class="chev">›</span></div>';
 }
 
 // ---------------------------------------------------------------------------
@@ -1760,14 +1767,6 @@ function basculeAbsence(weekStart, jour, k) {
   var iso = isoDe(weekStart, jour), a = absences(iso).slice(), i = a.indexOf(k);
   if (i >= 0) a.splice(i, 1); else a.push(k);
   setAbsence(iso, a);
-}
-// Choix repas par repas (demande user 01/12 : on peut être dehors le midi, le soir ou les deux).
-var ABS_LABEL = {'petit-dej': 'Matin', dejeuner: 'Midi', diner: 'Soir', collation: 'Goûter'};
-function absChipsHtml(weekStart, jour) {
-  return '<div class="abs-row"><span>🍽️ Rien à cuisiner :</span>' + slotsActifs().map(function(s){
-    var on = absent(weekStart, jour, s.key);
-    return '<button type="button" class="abs-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-abs="' + weekStart + '|' + jour + '|' + s.key + '">' + ABS_LABEL[s.key] + '</button>';
-  }).join('') + '</div>';
 }
 function wireAbsChips(el) {
   el.querySelectorAll('[data-abs]').forEach(function(b){
