@@ -240,6 +240,25 @@
   .sport-q span{flex:1;min-width:0;color:var(--text);}
   .sport-q button.link{flex:none;width:auto;margin:0;padding:2px 0;font-size:var(--fs-petit);font-weight:600;}
   .j-extras{display:flex;gap:18px;padding:14px 0 4px;border-top:1px solid var(--border);}
+  /* Sections bien distinctes (demande user 03/12) : chaque bloc est une carte, une couleur par repas */
+  .day-page{background:transparent;padding:14px 12px 20px;}
+  .day-page > h3.sec{font-size:1.4rem;margin:0 4px 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+  .day-page > h3.sec small{font-size:var(--fs-petit);font-weight:400;color:var(--muted);}
+  .day-page .compteur, .day-page .j-slot, .day-page .j-extras, .day-page .sport-q, .day-page .sport-ligne{
+    background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 3px rgba(30,43,34,.06);margin:0 0 12px;}
+  .day-page .compteur{padding:12px 14px;}
+  .day-page .cpt-top b{font-size:1.4rem;}
+  .day-page .cpt-bar{height:8px;background:var(--accent-light);}
+  .day-page .j-slot, .day-page .j-slot.j-plie{padding:12px 14px;border-left:5px solid var(--slot-c, var(--accent));}
+  .day-page .j-slot[data-k="petit-dej"]{--slot-c:#d9822b;}
+  .day-page .j-slot[data-k="dejeuner"]{--slot-c:#e0a526;}
+  .day-page .j-slot[data-k="diner"]{--slot-c:#5868c0;}
+  .day-page .j-slot[data-k="collation"]{--slot-c:#c2577a;}
+  .day-page .j-head b{color:var(--slot-c, var(--muted));font-size:0.82rem;}
+  .j-ico{margin-right:6px;}
+  .day-page .j-extras{padding:10px 14px;}
+  .day-page .sport-q{background:var(--accent-light);border-color:transparent;}
+  .day-page .sport-ligne{padding:10px 14px;}
   .j-extras button.link{width:auto;margin:0;padding:4px 0;font-size:var(--fs-petit);}
   .day-card.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
   .day-card.past{opacity:.55;}
@@ -793,18 +812,26 @@ function apercuSuivantHtml(i) {
   return '<button type="button" class="suivant" data-goto="' + (i + 1) + '"><span class="suivant-t">' + titre + ' ›</span>' +
     noms.map(function(n){ return '<span class="suivant-n">' + esc(n) + '</span>'; }).join('') + '</button>';
 }
+// Une seule carte pour les ajouts facultatifs : « ＋ Petit-déj ＋ Collation ＋ Sport »
+function extrasHtml(vides, sportBas) {
+  var b = vides.map(function(s){ return '<button class="link" type="button" data-add="' + s.key + '">＋ ' + s.label + '</button>'; });
+  if (sportBas.indexOf('id="addSport"') >= 0) b.push('<button class="link" type="button" id="addSport">＋ Sport</button>');
+  return b.length ? '<div class="j-extras">' + b.join('') + '</div>' : '';
+}
 function pageJourHtml(e, i, t) {
   var iso = isoDe(e.ws, e.j), aujIso = isoDe(t.weekStart, t.jour);
   var demain = new Date(Date.parse(aujIso + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
   var titre = iso === aujIso ? 'Aujourd\'hui' : iso === demain ? 'Demain' : dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); });
-  var h = '<section class="card day-page" data-i="' + i + '"><h3 class="sec">' + titre + '</h3>';
+  var h = '<section class="card day-page" data-i="' + i + '"><h3 class="sec">' + titre +
+    (iso === aujIso || iso === demain ? '<small>' + dateLongue(iso) + '</small>' : '') + '</h3>';
   if (e.w === 'next') return h + slotsActifs().map(function(s){ return rowSuivante(e.j, s.key); }).join('') + '</section>';
   var auj = iso === aujIso, sp = (STATE.week.sport || {})[e.j];
   var vides = SLOTS.filter(function(s){ return slotVide(e.j, s.key); });
+  var sportBas = auj ? sportLigneHtml(sp) : sportInfoHtml(sp);
   return h + (auj ? sportQuestionHtml(sp) : '') + compteurHtml(e.j) +
-    SLOTS.filter(function(s){ return !slotVide(e.j, s.key); }).map(function(s){ return slotJournalHtml(e.j, s.key, !auj); }).join('') +
-    (vides.length ? '<div class="j-extras">' + vides.map(function(s){ return '<button class="link" type="button" data-add="' + s.key + '">＋ ' + s.label + '</button>'; }).join('') + '</div>' : '') +
-    (auj ? sportLigneHtml(sp) : sportInfoHtml(sp)) + apercuSuivantHtml(i) + '</section>';
+    SLOTS.filter(function(s){ return !slotVide(e.j, s.key); }).map(function(s){
+      return slotJournalHtml(e.j, s.key, !auj).replace('<div class="j-slot', '<div data-k="' + s.key + '" class="j-slot'); }).join('') +
+    extrasHtml(vides, sportBas) + (sportBas.indexOf('id="addSport"') >= 0 ? '' : sportBas) + apercuSuivantHtml(i) + '</section>';
 }
 function stripLabel(e, i, t) {
   if (e.w === 'cur' && e.j === t.jour && e.ws === t.weekStart) return 'Auj.';
@@ -1022,7 +1049,7 @@ function slotJournalHtml(jour, k, futur) {
   var actif = slotsActifs().some(function(s){ return s.key === k; });
   if (actif && estP2() && mealInfo(jour, k).n < 2) actif = false; // repas non partagé : elle note ce qu'elle mange
   var logs = (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; });
-  var label = slotLabel(k);
+  var label = '<span class="j-ico">' + ({'petit-dej': '🥐', dejeuner: '☀️', diner: '🌙', collation: '🍎'}[k] || '') + '</span>' + slotLabel(k);
   if (!actif && !logs.length) {
     return '<div class="j-slot j-empty"><span>' + label + '</span><button class="link" type="button" data-add="' + k + '">＋ Ajouter</button></div>';
   }
