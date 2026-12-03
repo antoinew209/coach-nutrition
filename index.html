@@ -67,7 +67,8 @@
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
   .duo{font-size:0.75rem;}
   .add-links.sport-ligne{flex-wrap:nowrap;align-items:center;gap:10px;color:var(--muted);font-size:var(--fs-petit);padding:6px 0 2px;}
-  .sport-ligne span{flex:1;min-width:0;}
+  .sport-ligne span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .sport-ligne .sport-rep{flex:none;margin-left:auto;overflow:visible;}
   .sport-ligne .link{flex:none;width:auto;margin:0;padding:0;font-size:var(--fs-petit);}
   .cpt-prot{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:var(--fs-petit);color:var(--muted);}
   .cpt-prot b{color:var(--text);font-size:var(--fs-titre);}
@@ -2301,7 +2302,7 @@ function sportLigneHtml(sp) {
   if (sp && sp.statut === 'prevu') {
     if (!sportPlusTard()) return ''; // la question du matin est en haut
     return '<div class="add-links sport-ligne"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min ?</span>' +
-      '<span><button class="link" type="button" data-sport="confirme">Oui</button> · <button class="link" type="button" data-sport="annule">Non</button></span></div>';
+      '<span class="sport-rep"><button class="link" type="button" data-sport="confirme">Oui</button> · <button class="link" type="button" data-sport="annule">Non</button></span></div>';
   }
   if (sp && sp.statut === 'confirme') return '<div class="add-links sport-ligne"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min</span>' +
     '<button class="link" type="button" data-sport="annule">Annuler</button></div>';
