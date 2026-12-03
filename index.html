@@ -65,7 +65,11 @@
   .extra-form .btn-row{display:flex;gap:8px;margin-top:10px;}
   .extra-form .btn-row button{flex:1;}
   .kpi{font-size:0.9rem;margin:6px 0 2px;color:var(--text);}
-  .duo{font-size:0.75rem;}
+  .row-nom{display:flex;align-items:flex-end;gap:4px;}
+  .row-nom .duo{flex:none;margin:0 0 3px;}
+  .duo{display:inline-flex;align-items:center;gap:1px;color:#5b6b8c;vertical-align:-1px;margin-left:2px;}
+  .duo svg{height:1.05em;width:auto;}
+  .duo b{font-size:0.95em;font-weight:700;line-height:1;}
   .add-links.sport-ligne{flex-wrap:nowrap;align-items:center;gap:10px;color:var(--muted);font-size:var(--fs-petit);padding:6px 0 2px;}
   .sport-ligne span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .sport-ligne .sport-rep{flex:none;margin-left:auto;overflow:visible;}
@@ -677,6 +681,13 @@ function puceAbs(weekStart, jour, k) {
   return '<button type="button" class="abs-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-abs="' + weekStart + '|' + jour + '|' + k + '">🍽️ Rien à cuisiner</button>';
 }
 // avecPuce : cartes des jours suivants (sur Aujourd'hui, la puce est dans l'en-tête du repas)
+// Nombre de personnes à table (demande user 03/12) : 1, 2 ou 3 silhouettes ; au-delà, 3 silhouettes et « + »
+function persIcone(n) {
+  n = n || 1;
+  var k = Math.min(n, 3), corps = '';
+  for (var i = 0; i < k; i++) { var x = i * 7; corps += '<circle cx="' + (x + 4) + '" cy="3.2" r="2.6"/><path d="M' + x + ' 12a4 4.4 0 0 1 8 0z"/>'; }
+  return '<span class="duo" role="img" aria-label="' + (n > 3 ? 'plus de 3' : n) + ' personne' + (n > 1 ? 's' : '') + '"><svg viewBox="0 0 ' + (8 + (k - 1) * 7) + ' 12" fill="currentColor">' + corps + '</svg>' + (n > 3 ? '<b>+</b>' : '') + '</span>';
+}
 function mealRow(jour, slotKey, avecPuce) {
   var puce = avecPuce ? puceAbs(STATE.week.weekStart, jour, slotKey) : '';
   if (absent(STATE.week.weekStart, jour, slotKey)) {
@@ -689,7 +700,7 @@ function mealRow(jour, slotKey, avecPuce) {
   var mi = mealInfo(jour, slotKey), sub = [];
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
-    '<div class="row-main"><div class="row-name">' + (mi.meal ? esc(mi.meal.nom) + (mi.n >= 2 ? ' <span class="duo">👥</span>' : '') : '<span class="warn">Aucune recette compatible</span>') + '</div>' +
+    '<div class="row-main">' + (mi.meal ? '<div class="row-nom"><div class="row-name">' + esc(mi.meal.nom) + '</div>' + persIcone(mi.n) + '</div>' : '<div class="row-name"><span class="warn">Aucune recette compatible</span></div>') +
     (aTester(mi.meal) || puce ? '<div class="row-sub">' + (aTester(mi.meal) ? '<span class="new-tag">✨ Nouveau à tester</span> ' : '') + puce + '</div>' : '') +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
     (mi.meal ? '<span class="row-acts"><button type="button" class="row-ic" data-rnd="' + jour + '|' + slotKey + '" aria-label="Un autre plat au hasard">🔀</button>' +
@@ -1373,7 +1384,7 @@ function rowSuivante(jour, k) {
   if (!m) return '';
   var n = (sv.personnes && sv.personnes[jour] && sv.personnes[jour][k]) || 1;
   return '<div class="row-tap" data-rec-next="' + m.id + '"><span class="slot">' + SLOT_COURT[k] + '</span>' +
-    '<div class="row-main"><div class="row-name">' + esc(m.nom) + (n >= 2 ? ' <span class="duo">👥</span>' : '') + '</div>' +
+    '<div class="row-main"><div class="row-nom"><div class="row-name">' + esc(m.nom) + '</div>' + persIcone(n) + '</div>' +
     '<div class="row-sub">' + (aTester(m) ? '<span class="new-tag">✨ Nouveau à tester</span> ' : '') + puce + '</div></div><span class="chev">›</span></div>';
 }
 
