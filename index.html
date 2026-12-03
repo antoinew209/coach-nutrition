@@ -19,10 +19,11 @@
   *{box-sizing:border-box;}
   [hidden]{display:none !important;}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:70px;}
-  header{position:sticky;top:0;background:var(--accent);color:#fff;padding:14px 16px calc(14px + env(safe-area-inset-top,0px));z-index:5;}
+  header{position:sticky;top:0;background:var(--accent);color:#fff;padding:9px 16px calc(9px + env(safe-area-inset-top,0px));z-index:6;}
   header h1{font-size:1.1rem;margin:0;font-weight:600;}
   header .sub{font-size:0.78rem;opacity:0.85;margin-top:2px;}
   main{padding:12px 12px 24px;max-width:640px;margin:0 auto;}
+  main:has(#tab-today.active){padding-bottom:0;}
   .tab{display:none;}
   .tab.active{display:block;}
   .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:12px;}
@@ -210,14 +211,31 @@
   .today-meals .row-name{font-size:var(--fs-texte);}
   .day-card{padding:10px 14px;}
   /* Un écran par jour (demande user 03/12) : balayage gauche/droite, bande des jours en haut */
-  .day-strip{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;background:var(--bg);padding:6px 0 8px;margin:-6px 0 4px;}
+  .day-strip{position:sticky;top:var(--hdr,44px);z-index:5;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;background:var(--bg);padding:8px 12px;margin:-12px -12px 0;}
   .day-strip::-webkit-scrollbar{display:none;}
   .day-strip button{flex:none;border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 12px;margin:0;font:inherit;font-size:var(--fs-petit);font-weight:600;cursor:pointer;width:auto;}
   .day-strip button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
-  .pager{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .pager{display:flex;align-items:flex-start;gap:0;margin:0 -12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
   .pager::-webkit-scrollbar{display:none;}
-  .day-page{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;margin-bottom:12px;}
-  .day-page .row-name{font-size:var(--fs-texte);}
+  /* page du jour : toute la largeur et au moins toute la hauteur visible (demande user 03/12) */
+  .day-page{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;margin:0;border:0;border-radius:0;padding:12px 16px 20px;
+    min-height:calc(100dvh - var(--hdr,44px) - 46px - 64px - env(safe-area-inset-bottom,0px));}
+  .day-page > h3.sec{font-size:1.15rem;margin:0 0 10px;}
+  .day-page{display:flex;flex-direction:column;}
+  .day-page .j-slot .row-tap{border-top:0;padding-top:4px;}
+  /* les repas se partagent la hauteur libre, contenu centré : l'écran est rempli sans trou au milieu */
+  .day-page .j-slot{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;max-height:260px;}
+  .day-page .j-slot > .j-add{align-self:flex-start;}
+  .day-page .j-slot.j-plie{flex:0 0 auto;padding:12px 0;}
+  .day-page .row-name{font-size:1rem;font-weight:600;}
+  .day-page .j-slot{padding:14px 0 10px;}
+  .day-page .j-head b{font-size:0.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600;}
+  .j-st button[data-st="mange"]{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .sport-q{display:flex;align-items:center;gap:10px;background:var(--accent-light);border-radius:10px;padding:9px 12px;margin:0 0 6px;font-size:var(--fs-petit);}
+  .sport-q span{flex:1;min-width:0;color:var(--text);}
+  .sport-q button.link{flex:none;width:auto;margin:0;padding:2px 0;font-size:var(--fs-petit);font-weight:600;}
+  .j-extras{display:flex;gap:18px;padding:14px 0 4px;border-top:1px solid var(--border);}
+  .j-extras button.link{width:auto;margin:0;padding:4px 0;font-size:var(--fs-petit);}
   .day-card.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
   .day-card.past{opacity:.55;}
   .day-head{display:flex;align-items:center;gap:6px;margin-bottom:2px;}
@@ -277,7 +295,7 @@
 
 <header>
   <h1>🥗 Coach Nutrition</h1>
-  <div class="sub" id="weekLabel">—</div>
+  <div class="sub" id="weekLabel" hidden></div>
 </header>
 
 <main>
@@ -290,7 +308,6 @@
     <div id="sportToday"></div>
     <div class="day-strip" id="dayStrip"></div>
     <div class="pager" id="dayPager"></div>
-    <button class="link" id="regenWeekBtn" type="button" style="margin:0 0 14px 2px;">🔄 Changer tous les repas de la semaine</button>
 
   </section>
 
@@ -455,6 +472,7 @@
       <div id="scheduleEditor"></div>
       <button class="primary" id="saveScheduleBtn" type="button" style="margin-top:12px;">Enregistrer l'emploi du temps</button>
     </div>
+    <button class="link" id="regenWeekBtn" type="button" style="margin:4px 0 14px 2px;">🔄 Changer tous les repas de la semaine</button>
   </section>
 </main>
 
@@ -680,7 +698,6 @@ function puceAbs(weekStart, jour, k) {
   var on = absent(weekStart, jour, k);
   return '<button type="button" class="abs-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" data-abs="' + weekStart + '|' + jour + '|' + k + '">🍽️ Rien à cuisiner</button>';
 }
-// avecPuce : cartes des jours suivants (sur Aujourd'hui, la puce est dans l'en-tête du repas)
 // Nombre de personnes à table (demande user 03/12) : 1, 2 ou 3 silhouettes ; au-delà, 3 silhouettes et « + »
 function persIcone(n) {
   n = n || 1;
@@ -688,22 +705,19 @@ function persIcone(n) {
   for (var i = 0; i < k; i++) { var x = i * 7; corps += '<circle cx="' + (x + 4) + '" cy="3.2" r="2.6"/><path d="M' + x + ' 12a4 4.4 0 0 1 8 0z"/>'; }
   return '<span class="duo" role="img" aria-label="' + (n > 3 ? 'plus de 3' : n) + ' personne' + (n > 1 ? 's' : '') + '"><svg viewBox="0 0 ' + (8 + (k - 1) * 7) + ' 12" fill="currentColor">' + corps + '</svg>' + (n > 3 ? '<b>+</b>' : '') + '</span>';
 }
-function mealRow(jour, slotKey, avecPuce) {
-  var puce = avecPuce ? puceAbs(STATE.week.weekStart, jour, slotKey) : '';
+// planif : jour à venir, avec 🔀 et 📖 ; aujourd'hui, la ligne ouvre la fiche (où sont ces actions)
+function mealRow(jour, slotKey, planif) {
   if (absent(STATE.week.weekStart, jour, slotKey)) {
-    var notes = logsRepas(jour, slotKey), kc = notes.reduce(function(a, x){ return a + x.kcal; }, 0);
     return '<div class="row-tap row-off" data-open="' + jour + '|' + slotKey + '"><span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
-      '<div class="row-main"><div class="row-name">' + (notes.length ? esc(notes.map(function(x){ return x.label || 'Repas'; }).join(', ')) + ' · ' + nb(kc) + ' kcal'
-        : avecPuce ? 'Touchez pour noter ce que vous mangerez' : '🍽️ Rien à cuisiner') + '</div>' +
-      (puce ? '<div class="row-sub">' + puce + '</div>' : '') + '</div><span class="chev">›</span></div>';
+      '<div class="row-main"><div class="row-name">🍽️ Rien à cuisiner</div></div><span class="chev">›</span></div>';
   }
   var mi = mealInfo(jour, slotKey), sub = [];
   return '<div class="row-tap" data-open="' + jour + '|' + slotKey + '">' +
     '<span class="slot">' + SLOT_COURT[slotKey] + '</span>' +
     '<div class="row-main">' + (mi.meal ? '<div class="row-nom"><div class="row-name">' + esc(mi.meal.nom) + '</div>' + persIcone(mi.n) + '</div>' : '<div class="row-name"><span class="warn">Aucune recette compatible</span></div>') +
-    (aTester(mi.meal) || puce ? '<div class="row-sub">' + (aTester(mi.meal) ? '<span class="new-tag">✨ Nouveau à tester</span> ' : '') + puce + '</div>' : '') +
+    (aTester(mi.meal) ? '<div class="row-sub"><span class="new-tag">✨ Nouveau à tester</span></div>' : '') +
     (sub.length ? '<div class="row-sub">' + sub.join(' · ') + '</div>' : '') + '</div>' +
-    (mi.meal ? '<span class="row-acts"><button type="button" class="row-ic" data-rnd="' + jour + '|' + slotKey + '" aria-label="Un autre plat au hasard">🔀</button>' +
+    (mi.meal && planif ? '<span class="row-acts"><button type="button" class="row-ic" data-rnd="' + jour + '|' + slotKey + '" aria-label="Un autre plat au hasard">🔀</button>' +
       '<button type="button" class="row-ic" data-pick="' + jour + '|' + slotKey + '" aria-label="Choisir dans mes recettes">📖</button></span>'
       : '<span class="chev">›</span>') + '</div>';
 }
@@ -750,6 +764,13 @@ function sportInfoHtml(sp) {
   if (estP2() || !sp || sp.statut === 'annule') return '';
   return '<div class="add-links sport-ligne"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min prévu</span></div>';
 }
+// Repas facultatif vide (petit-déj, collation…) : regroupé en une ligne « ＋ … » en bas de la page
+function slotVide(jour, k) {
+  var actif = slotsActifs().some(function(s){ return s.key === k; });
+  if (actif && estP2() && mealInfo(jour, k).n < 2) actif = false;
+  var logs = (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; });
+  return !actif && !logs.length;
+}
 function pageJourHtml(e, i, t) {
   var iso = isoDe(e.ws, e.j), aujIso = isoDe(t.weekStart, t.jour);
   var demain = new Date(Date.parse(aujIso + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
@@ -757,7 +778,10 @@ function pageJourHtml(e, i, t) {
   var h = '<section class="card day-page" data-i="' + i + '"><h3 class="sec">' + titre + '</h3>';
   if (e.w === 'next') return h + slotsActifs().map(function(s){ return rowSuivante(e.j, s.key); }).join('') + '</section>';
   var auj = iso === aujIso, sp = (STATE.week.sport || {})[e.j];
-  return h + compteurHtml(e.j) + SLOTS.map(function(s){ return slotJournalHtml(e.j, s.key, !auj); }).join('') +
+  var vides = SLOTS.filter(function(s){ return slotVide(e.j, s.key); });
+  return h + (auj ? sportQuestionHtml(sp) : '') + compteurHtml(e.j) +
+    SLOTS.filter(function(s){ return !slotVide(e.j, s.key); }).map(function(s){ return slotJournalHtml(e.j, s.key, !auj); }).join('') +
+    (vides.length ? '<div class="j-extras">' + vides.map(function(s){ return '<button class="link" type="button" data-add="' + s.key + '">＋ ' + s.label + '</button>'; }).join('') + '</div>' : '') +
     (auj ? sportLigneHtml(sp) : sportInfoHtml(sp)) + '</section>';
 }
 function stripLabel(e, i, t) {
@@ -822,13 +846,17 @@ function marquePage(i) {
   var top = strip.getBoundingClientRect().top + window.scrollY;
   if (avant && avant !== DAY_KEY && window.scrollY > top) window.scrollTo({top: Math.max(0, top - 8), behavior: 'smooth'});
 }
+// hauteur réelle du bandeau vert : la bande des jours se colle juste dessous
+function mesureBandeau() { var hd = document.querySelector('header'); if (hd) document.documentElement.style.setProperty('--hdr', hd.offsetHeight + 'px'); }
+window.addEventListener('resize', mesureBandeau);
+mesureBandeau();
 (function(){
   var pager = document.getElementById('dayPager'), minuteur = null;
   pager.addEventListener('scroll', function(){
     clearTimeout(minuteur);
     minuteur = setTimeout(function(){
-      var w = pager.clientWidth + 12;
-      if (w > 12) marquePage(Math.round(pager.scrollLeft / w));
+      var w = pager.clientWidth;
+      if (w > 0) marquePage(Math.round(pager.scrollLeft / w));
     }, 120);
   }, {passive: true});
 })();
@@ -972,10 +1000,11 @@ function slotJournalHtml(jour, k, futur) {
   var pliable = logs.length || et, ouvert = REPAS_OUVERTS[jour + '|' + k];
   var prevu = actif && STATE.week.plan[jour] && STATE.week.plan[jour][k];
   // « Rien à cuisiner » sur la ligne du repas (demande user 03/12), sauf si le plat est coché mangé
-  var puce = prevu && !(et && et.statut === 'mange') ? puceAbs(STATE.week.weekStart, jour, k) : '';
+  // la puce « Rien à cuisiner » sert à planifier : jours à venir seulement (aujourd'hui : dans la fiche)
+  var puce = futur && prevu ? puceAbs(STATE.week.weekStart, jour, k) : '';
   if (pliable && !ouvert) {
     var resume = kc ? nb(kc) + ' kcal' : abs ? '' : et && et.statut === 'saute' ? 'Pas mangé' : '';
-    return '<div class="j-slot"><div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b>' + puce + '<span>' + resume + ' ›</span></div></div>';
+    return '<div class="j-slot j-plie"><div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b>' + puce + '<span>' + resume + ' ›</span></div></div>';
   }
   var h = '<div class="j-slot">' + (pliable
     ? '<div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="true"><b>' + label + '</b>' + puce + '<span>' + (kc ? nb(kc) + ' kcal ' : '') + '▾</span></div>'
@@ -984,14 +1013,14 @@ function slotJournalHtml(jour, k, futur) {
   var ajout = '<button class="link j-add" type="button" data-add="' + k + '">＋ Aliment</button>', ajoutPlace = false;
   if (prevu) {
     if (abs) {
-      // rien de plus : la puce verte de l'en-tête dit « Rien à cuisiner » et sert à annuler
+      // jour à venir : la puce verte de l'en-tête suffit ; aujourd'hui : la ligne ouvre la fiche
+      if (!futur) h += mealRow(jour, k);
     } else if (et && et.statut === 'saute') {
       if (!logs.length) { h += '<div class="j-st-done"><span>Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></span>' + ajout + '</div>'; ajoutPlace = true; }
     } else {
-      h += mealRow(jour, k);
+      h += mealRow(jour, k, futur);
       if (futur) { /* jour à venir : rien à cocher, « Ajouter » en bas pour noter à l'avance */ }
-      else if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button>' +
-        (logs.length ? '' : '<button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button>') + ajout + '</div>';
+      else if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button>' + ajout + '</div>';
       else h += '<div class="j-st-done"><span>✓ Mangé · ' + nb(et.kcal) + ' kcal · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></span>' + ajout + '</div>';
       ajoutPlace = !futur;
     }
@@ -1461,6 +1490,7 @@ function openMeal(jour, slot, refresh) {
   // Rien à cuisiner : on note ce qu'on a mangé à la place, ou à l'avance ce qu'on va manger (resto
   // jeudi midi, demande user 01/12) ; les autres repas de ce jour-là s'ajustent comme d'habitude.
   var t0 = todayJour(), aVenir = STATE.week.weekStart === t0.weekStart && JOURS.indexOf(jour) > JOURS.indexOf(t0.jour);
+  var estAuj = STATE.week.weekStart === t0.weekStart && jour === t0.jour;
   var notes = logsRepas(jour, slot);
   if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🍽️ Rien à cuisiner</h2>' +
     '<p class="macro-line">Resto, plat acheté tout prêt, invité… : ce repas n\'est pas sur la liste de courses.</p>' +
@@ -1473,7 +1503,9 @@ function openMeal(jour, slot, refresh) {
     '<button class="secondary" type="button" data-act="absent">' + (abs ? '↩ Finalement je cuisine' : '🍽️ Rien à cuisiner (resto, tout prêt…)') + '</button>' +
     (abs ? '</div>' : '') +
     (abs ? '' : '<button class="secondary" type="button" data-act="pick">📖 Choisir dans mes recettes</button>') +
-    (abs ? '' : '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button></div>');
+    (abs ? '' : '<button class="secondary" type="button" data-act="random">🔄 Un autre plat au hasard</button>') +
+    (!abs && estAuj && m && !etatRepas(jour, slot) ? '<button class="secondary" type="button" data-act="saute">Pas mangé</button>' : '') +
+    (abs ? '' : '</div>');
   var body = document.getElementById('sheetBody'), top = refresh ? document.querySelector('.sheet').scrollTop : 0;
   openSheet(h);
   if (refresh) document.querySelector('.sheet').scrollTop = top;
@@ -1495,6 +1527,15 @@ function openMeal(jour, slot, refresh) {
   body.querySelector('[data-act="absent"]').addEventListener('click', function(){
     basculeAbsence(STATE.week.weekStart, jour, slot);
     openMeal(jour, slot, true);
+  });
+  var saute = body.querySelector('[data-act="saute"]');
+  if (saute) saute.addEventListener('click', function(){
+    var e = STATE.week.etat = STATE.week.etat || {}, d = e[jour] = e[jour] || {};
+    d[slot] = {statut: 'saute', kcal: 0}; // optimiste
+    closeSheet(); render();
+    run('setMealStatus', [jour, slot, 'saute'], {queueable:true, queueKey:'etat:' + jour + ':' + slot}).then(function(result){
+      if (result) { STATE = result; render(); }
+    }).catch(function(err){ showToast('Erreur : ' + err.message); });
   });
   var noter = body.querySelector('[data-act="noter"]');
   if (noter) noter.addEventListener('click', function(){ openFoodSearch(jour, slot); });
@@ -2362,10 +2403,17 @@ function todayJour() {
 var SPORT_FORM = false;
 // « Pas sûr » : la question du matin descend en bas du jour, à trancher plus tard (mémorisé pour la date)
 function sportPlusTard() { try { return localStorage.getItem('cn-sport-tard') === localIso(new Date()); } catch(e) { return false; } }
+// Question du matin : une ligne en haut de la page du jour (plus de grosse carte, 03/12)
+function sportQuestionHtml(sp) {
+  if (estP2() || !sp || sp.statut !== 'prevu' || sportPlusTard()) return '';
+  return '<div class="sport-q"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min ?</span>' +
+    '<button class="link" type="button" data-sport="confirme">Oui</button><button class="link" type="button" data-sport="annule">Non</button>' +
+    '<button class="link" type="button" data-sport="tard">Pas sûr</button></div>';
+}
 function sportLigneHtml(sp) {
   if (estP2()) return '';
   if (sp && sp.statut === 'prevu') {
-    if (!sportPlusTard()) return ''; // la question du matin est en haut
+    if (!sportPlusTard()) return ''; // la question est en haut de la page
     return '<div class="add-links sport-ligne"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min ?</span>' +
       '<span class="sport-rep"><button class="link" type="button" data-sport="confirme">Oui</button> · <button class="link" type="button" data-sport="annule">Non</button></span></div>';
   }
@@ -2380,12 +2428,7 @@ function renderSportToday() {
   if (!STATE.week || STATE.week.weekStart !== t.weekStart) { el.innerHTML = ''; return; }
   var sp = (STATE.week.sport || {})[t.jour], f = (STATE.sportFacteurs || {})[t.jour];
   var html = '<div class="card sport-today">';
-  if (sp && sp.statut === 'prevu' && !sportPlusTard()) {
-    html += '<h3>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min aujourd\'hui ?</h3>' +
-      '<div class="btn-row"><button class="primary" type="button" data-sport="confirme">Oui</button>' +
-      '<button class="secondary" type="button" data-sport="annule">Non</button>' +
-      '<button class="secondary" type="button" data-sport="tard">Pas sûr</button></div>';
-  } else if (SPORT_FORM && !(sp && sp.statut !== 'annule')) {
+  if (SPORT_FORM && !(sp && sp.statut !== 'annule')) {
     html += '<h3>Séance aujourd\'hui</h3><div class="habit-row"><select id="sportAddType">' + sportOptionsHtml(null) +
       '</select><input type="number" id="sportAddDuree" min="10" max="300" step="5" value="' + SPORT_PRESETS[0].duree + '"> min</div>' +
       '<div class="btn-row"><button class="primary" type="button" data-sport="ajoute">Ajouter</button>' +
