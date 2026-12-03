@@ -343,6 +343,12 @@
   #tab-profil .card > h3{font-weight:500;font-size:1rem;}
   #tab-profil .card > h3::after{content:'\203A';font-size:1.35rem;line-height:1;color:#c4c4c7;transform:rotate(90deg);}
   #tab-profil .card.closed > h3::after{transform:none;}
+  /* Glisser vers la gauche pour supprimer un aliment noté (comme Mail / Rappels) */
+  .swipe{position:relative;overflow:hidden;touch-action:pan-y;}
+  .swipe-del{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:center;padding-right:18px;background:#e5484d;color:#fff;font-weight:600;font-size:var(--fs-petit);border:0;width:100%;margin:0;border-radius:0;cursor:pointer;}
+  .swipe > .extra-line{position:relative;background:var(--card);transition:transform .22s cubic-bezier(.2,.8,.2,1);will-change:transform;}
+  .swipe > .extra-line [data-rm-extra], .swipe > .extra-line [data-rm-note]{display:none;}
+  .swipe.part > .extra-line{transform:translateX(-100%) !important;}
 </style>
 </head>
 <body>
@@ -848,6 +854,42 @@ function extrasHtml(vides, sportBas) {
   if (sportBas.indexOf('id="addSport"') >= 0) b.push('<button class="link" type="button" id="addSport">＋ Sport</button>');
   return b.length ? '<div class="j-extras">' + b.join('') + '</div>' : '';
 }
+// Glisser vers la gauche une ligne d'aliment noté : bouton rouge « Supprimer » ; glissé jusqu'au bout,
+// supprimé directement (comme sur iPhone). Le ✕ reste dans la ligne, caché, et fait la suppression.
+var GLISSE_OUVERT = null;
+function activeGlisser(root) {
+  root.querySelectorAll('.extra-line').forEach(function(ligne){
+    var rm = ligne.querySelector('[data-rm-extra], [data-rm-note]');
+    if (!rm || ligne.parentNode.classList.contains('swipe')) return;
+    var box = document.createElement('div'); box.className = 'swipe';
+    var del = document.createElement('button'); del.type = 'button'; del.className = 'swipe-del'; del.textContent = 'Supprimer';
+    ligne.parentNode.insertBefore(box, ligne); box.appendChild(del); box.appendChild(ligne);
+    var supprime = function(){ box.classList.add('part'); setTimeout(function(){ rm.click(); }, 200); };
+    del.addEventListener('click', function(e){ e.stopPropagation(); supprime(); });
+    var x0 = 0, y0 = 0, dx = 0, sens = null, base = 0;
+    var pose = function(x, anim){ ligne.style.transition = anim ? '' : 'none'; ligne.style.transform = x ? 'translateX(' + x + 'px)' : ''; };
+    ligne.addEventListener('touchstart', function(e){
+      if (GLISSE_OUVERT && GLISSE_OUVERT !== pose) GLISSE_OUVERT(0, true);
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; sens = null;
+      base = /translateX\((-?\d+)/.test(ligne.style.transform) ? Number(RegExp.$1) : 0;
+    }, {passive: true});
+    ligne.addEventListener('touchmove', function(e){
+      var mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+      if (!sens && (Math.abs(mx) > 8 || Math.abs(my) > 8)) sens = Math.abs(mx) > Math.abs(my) ? 'h' : 'v';
+      if (sens !== 'h') return;
+      e.preventDefault();
+      dx = Math.min(0, base + mx);
+      pose(dx, false);
+    }, {passive: false});
+    ligne.addEventListener('touchend', function(){
+      if (sens !== 'h') return;
+      var w = ligne.offsetWidth;
+      if (dx < -w * 0.55) supprime();
+      else if (dx < -50) { pose(-96, true); GLISSE_OUVERT = pose; }
+      else { pose(0, true); if (GLISSE_OUVERT === pose) GLISSE_OUVERT = null; }
+    });
+  });
+}
 function pageJourHtml(e, i, t) {
   var iso = isoDe(e.ws, e.j), aujIso = isoDe(t.weekStart, t.jour);
   var demain = new Date(Date.parse(aujIso + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
@@ -907,6 +949,7 @@ function renderToday() {
     b.addEventListener('click', function(){ allerPage(Number(b.getAttribute('data-goto')), true); });
   });
   allerPage(cles.indexOf(DAY_KEY), false);
+  activeGlisser(pager);
 }
 // Affiche la page i (sans animation au rendu, en glissant quand on touche la bande des jours)
 function allerPage(i, doux) {
@@ -1616,6 +1659,7 @@ function openMeal(jour, slot, refresh) {
     (abs ? '' : '</div>');
   var body = document.getElementById('sheetBody'), top = refresh ? document.querySelector('.sheet').scrollTop : 0;
   openSheet(h);
+  activeGlisser(body);
   if (refresh) document.querySelector('.sheet').scrollTop = top;
   if (m) wireAvis(m, function(){ if (SHEET && SHEET.kind === 'meal') openMeal(jour, slot, true); });
   wireEtapes();
