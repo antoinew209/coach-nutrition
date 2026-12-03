@@ -205,6 +205,15 @@
   .chev{color:#b5c0b8;flex:none;}
   .today-meals .row-name{font-size:var(--fs-texte);}
   .day-card{padding:10px 14px;}
+  /* Un écran par jour (demande user 03/12) : balayage gauche/droite, bande des jours en haut */
+  .day-strip{position:sticky;top:0;z-index:5;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;background:var(--bg);padding:6px 0 8px;margin:-6px 0 4px;}
+  .day-strip::-webkit-scrollbar{display:none;}
+  .day-strip button{flex:none;border:1px solid var(--border);background:var(--card);color:var(--muted);border-radius:999px;padding:5px 12px;margin:0;font:inherit;font-size:var(--fs-petit);font-weight:600;cursor:pointer;width:auto;}
+  .day-strip button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .pager{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .pager::-webkit-scrollbar{display:none;}
+  .day-page{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;margin-bottom:12px;}
+  .day-page .row-name{font-size:var(--fs-texte);}
   .day-card.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
   .day-card.past{opacity:.55;}
   .day-head{display:flex;align-items:center;gap:6px;margin-bottom:2px;}
@@ -275,12 +284,8 @@
 
   <section class="tab active" id="tab-today">
     <div id="sportToday"></div>
-    <div class="card today-meals">
-      <h3 class="sec" id="todayTitle">Aujourd'hui</h3>
-      <div id="todayMeals"></div>
-    </div>
-    <div id="tomorrowMeals" hidden></div>
-    <div id="planningList"></div>
+    <div class="day-strip" id="dayStrip"></div>
+    <div class="pager" id="dayPager"></div>
     <button class="link" id="regenWeekBtn" type="button" style="margin:0 0 14px 2px;">🔄 Changer tous les repas de la semaine</button>
 
   </section>
@@ -623,7 +628,6 @@ function render() {
   document.body.classList.toggle('p2', estP2());
   document.getElementById('weekLabel').textContent = STATE.week ? 'Semaine du ' + formatDate(STATE.week.weekStart) : '';
   renderToday();
-  renderPlanning();
   renderCourses();
   renderRecettes();
   renderProfil();
@@ -721,29 +725,102 @@ function nb(x) { return Math.round(x).toLocaleString('fr-FR'); }
 // ---------------------------------------------------------------------------
 // Aujourd'hui
 // ---------------------------------------------------------------------------
+// Un écran par jour (demande user 03/12) : aujourd'hui puis les jours suivants (et la semaine
+// d'après dès qu'elle est prête), en pages côte à côte qu'on fait défiler du doigt.
+var DAY_KEY = null; // page affichée, ex. 'cur|jeudi' (aujourd'hui par défaut)
+function joursPages() {
+  var t = todayJour(), w = STATE.week, sv = STATE.suivante, out = [];
+  var i0 = t.weekStart === w.weekStart ? JOURS.indexOf(t.jour) : 0;
+  JOURS.slice(i0).forEach(function(j){ out.push({w: 'cur', j: j, ws: w.weekStart}); });
+  if (sv) JOURS.forEach(function(j){ out.push({w: 'next', j: j, ws: sv.weekStart}); });
+  return out;
+}
+function sportInfoHtml(sp) {
+  if (estP2() || !sp || sp.statut === 'annule') return '';
+  return '<div class="add-links sport-ligne"><span>' + SPORT_ICON[sp.type] + ' ' + SPORT_LABEL[sp.type] + ' ' + sp.dureeMin + ' min prévu</span></div>';
+}
+function pageJourHtml(e, i, t) {
+  var iso = isoDe(e.ws, e.j), aujIso = isoDe(t.weekStart, t.jour);
+  var demain = new Date(Date.parse(aujIso + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  var titre = iso === aujIso ? 'Aujourd\'hui' : iso === demain ? 'Demain' : dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); });
+  var h = '<section class="card day-page" data-i="' + i + '"><h3 class="sec">' + titre + '</h3>';
+  if (e.w === 'next') return h + slotsActifs().map(function(s){ return rowSuivante(e.j, s.key); }).join('') + '</section>';
+  var auj = iso === aujIso, sp = (STATE.week.sport || {})[e.j];
+  return h + compteurHtml(e.j) + SLOTS.map(function(s){ return slotJournalHtml(e.j, s.key, !auj); }).join('') +
+    (auj ? sportLigneHtml(sp) : sportInfoHtml(sp)) + '</section>';
+}
+function stripLabel(e, i, t) {
+  if (e.w === 'cur' && e.j === t.jour && e.ws === t.weekStart) return 'Auj.';
+  return JOUR_LABEL[e.j].slice(0, 3) + ' ' + Number(isoDe(e.ws, e.j).slice(8));
+}
 function renderToday() {
   renderSportToday();
-  var t = todayJour();
-  var title = document.getElementById('todayTitle'), el = document.getElementById('todayMeals'), tm = document.getElementById('tomorrowMeals');
+  var t = todayJour(), pager = document.getElementById('dayPager'), strip = document.getElementById('dayStrip');
   if (!STATE.week || STATE.week.weekStart !== t.weekStart) {
-    title.textContent = 'Aujourd\'hui';
-    el.innerHTML = '<p class="empty">Chargement de la semaine…</p>'; tm.innerHTML = '';
+    strip.innerHTML = '';
+    pager.innerHTML = '<div class="card day-page"><p class="empty">Chargement de la semaine…</p></div>';
     return;
   }
-  title.textContent = 'Aujourd\'hui';
-  el.innerHTML = compteurHtml(t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
-    sportLigneHtml((STATE.week.sport || {})[t.jour]);
-  var add = document.getElementById('addSport');
-  if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
-  wireRows(el);
-  wireJournal(el, t.jour);
-  wireAbsChips(el);
-  el.querySelectorAll('[data-tog]').forEach(function(b){
-    b.addEventListener('click', function(){ var c = t.jour + '|' + b.getAttribute('data-tog'); REPAS_OUVERTS[c] = !REPAS_OUVERTS[c]; renderToday(); });
+  var pages = joursPages(), cles = pages.map(function(e){ return e.w + '|' + e.j; });
+  if (cles.indexOf(DAY_KEY) < 0) DAY_KEY = cles[0];
+  strip.innerHTML = pages.map(function(e, i){
+    return '<button type="button" data-goto="' + i + '"' + (cles[i] === DAY_KEY ? ' class="on"' : '') + '>' + stripLabel(e, i, t) + '</button>';
+  }).join('');
+  pager.innerHTML = pages.map(function(e, i){ return pageJourHtml(e, i, t); }).join('');
+  pager.querySelectorAll('.day-page').forEach(function(pg, i){
+    var e = pages[i];
+    if (e.w === 'next') {
+      pg.querySelectorAll('[data-rec-next]').forEach(function(r){
+        r.addEventListener('click', function(){ openRecipe(r.getAttribute('data-rec-next')); });
+      });
+      wireAbsChips(pg);
+      return;
+    }
+    wireRows(pg);
+    wireJournal(pg, e.j);
+    wireAbsChips(pg);
+    pg.querySelectorAll('[data-tog]').forEach(function(b){
+      b.addEventListener('click', function(){ var c = e.j + '|' + b.getAttribute('data-tog'); REPAS_OUVERTS[c] = !REPAS_OUVERTS[c]; renderToday(); });
+    });
+    var add = pg.querySelector('#addSport');
+    if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
+    if (e.j === t.jour) wireSportToday(pg, e.j);
   });
-  wireSportToday(el, t.jour);
-
+  strip.querySelectorAll('[data-goto]').forEach(function(b){
+    b.addEventListener('click', function(){ allerPage(Number(b.getAttribute('data-goto')), true); });
+  });
+  allerPage(cles.indexOf(DAY_KEY), false);
 }
+// Affiche la page i (sans animation au rendu, en glissant quand on touche la bande des jours)
+function allerPage(i, doux) {
+  var pager = document.getElementById('dayPager'), pg = pager.querySelectorAll('.day-page')[i];
+  if (!pg) return;
+  pager.scrollTo({left: pg.offsetLeft - pager.offsetLeft, behavior: doux ? 'smooth' : 'auto'});
+  marquePage(i);
+}
+function marquePage(i) {
+  var pages = joursPages(), strip = document.getElementById('dayStrip');
+  if (!pages[i]) return;
+  var avant = DAY_KEY;
+  DAY_KEY = pages[i].w + '|' + pages[i].j;
+  strip.querySelectorAll('[data-goto]').forEach(function(b, k){
+    b.classList.toggle('on', k === i);
+    if (k === i && strip.scrollWidth > strip.clientWidth) strip.scrollTo({left: b.offsetLeft - strip.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth'});
+  });
+  // changement de jour : on remonte en haut de la page du jour
+  var top = strip.getBoundingClientRect().top + window.scrollY;
+  if (avant && avant !== DAY_KEY && window.scrollY > top) window.scrollTo({top: Math.max(0, top - 8), behavior: 'smooth'});
+}
+(function(){
+  var pager = document.getElementById('dayPager'), minuteur = null;
+  pager.addEventListener('scroll', function(){
+    clearTimeout(minuteur);
+    minuteur = setTimeout(function(){
+      var w = pager.clientWidth + 12;
+      if (w > 12) marquePage(Math.round(pager.scrollLeft / w));
+    }, 120);
+  }, {passive: true});
+})();
 
 // ---------------------------------------------------------------------------
 // Journal du jour (façon Yazio, 01/12) : chaque repas du planning se coche « mangé » ou « pas mangé »,
@@ -870,7 +947,7 @@ function compteurHtml(jour) {
 // coché mangé / pas mangé, ou pas à la maison), on ne montre que « Dîner · 520 kcal › », fermé par
 // défaut ; une touche le déplie (le temps de l'écran ouvert, pas mémorisé).
 var REPAS_OUVERTS = {};
-function slotJournalHtml(jour, k) {
+function slotJournalHtml(jour, k, futur) {
   var actif = slotsActifs().some(function(s){ return s.key === k; });
   if (actif && estP2() && mealInfo(jour, k).n < 2) actif = false; // repas non partagé : elle note ce qu'elle mange
   var logs = (((STATE.week.extras || {})[jour]) || []).filter(function(x){ return slotOfExtra(x) === k; });
@@ -901,10 +978,11 @@ function slotJournalHtml(jour, k) {
       if (!logs.length) { h += '<div class="j-st-done"><span>Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></span>' + ajout + '</div>'; ajoutPlace = true; }
     } else {
       h += mealRow(jour, k);
-      if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button>' +
+      if (futur) { /* jour à venir : rien à cocher, « Ajouter » en bas pour noter à l'avance */ }
+      else if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button>' +
         (logs.length ? '' : '<button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button>') + ajout + '</div>';
       else h += '<div class="j-st-done"><span>✓ Mangé · ' + nb(et.kcal) + ' kcal · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></span>' + ajout + '</div>';
-      ajoutPlace = true;
+      ajoutPlace = !futur;
     }
   }
   h += logs.map(function(x){
@@ -912,7 +990,7 @@ function slotJournalHtml(jour, k) {
       '<span class="j-r">' + nb(x.kcal) + ' kcal<button class="link" type="button" data-rm-extra="' + esc(x.id) + '" aria-label="Retirer">✕</button></span></div>';
   }).join('');
   return h + (ajoutPlace ? '' : '<button class="link j-add" type="button" data-add="' + k + '">' +
-    (abs && !logs.length ? '＋ Noter ce que j\'ai mangé' : '＋ Ajouter un aliment') + '</button>') + '</div>';
+    (abs && !logs.length ? (futur ? '＋ Noter ce que je vais manger' : '＋ Noter ce que j\'ai mangé') : '＋ Ajouter un aliment') + '</button>') + '</div>';
 }
 var EXTRA_LABEL = {'petit-dej': 'Petit déjeuner', collation: 'Collation', autre: 'En plus'};
 
@@ -1287,37 +1365,6 @@ function fmtNb(n) { return String(Math.round(n * 100) / 100).replace('.', ','); 
 // ---------------------------------------------------------------------------
 // Semaine (compacte : un repas = une ligne, le détail s'ouvre en touchant)
 // ---------------------------------------------------------------------------
-var PLANNING_TOUT = false;
-function renderPlanning() {
-  var el = document.getElementById('planningList');
-  if (!STATE.week) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
-  var t = todayJour(), w = STATE.week, sv = STATE.suivante, idxToday = t.weekStart === w.weekStart ? JOURS.indexOf(t.jour) : -1;
-  var sport = w.sport || {};
-  var tous = JOURS.filter(function(j, i){ return i > idxToday; }).map(function(j){ return {w: 'cur', j: j, ws: w.weekStart}; });
-  if (sv) tous = tous.concat(JOURS.map(function(j){ return {w: 'next', j: j, ws: sv.weekStart}; }));
-  if (!tous.length) { el.innerHTML = '<p class="macro-line" style="margin:0 0 12px 2px;">Le planning de la semaine prochaine arrive vendredi.</p>'; return; }
-  var jours = PLANNING_TOUT ? tous : tous.slice(0, JOURS_COURSES - 1);
-  var suite = tous.length - jours.length;
-  var demain = isoDe(t.weekStart, t.jour); demain = new Date(Date.parse(demain + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
-  el.innerHTML = jours.map(function(e){
-    var iso = isoDe(e.ws, e.j), sp = e.w === 'cur' ? sport[e.j] : null;
-    var tag = sp ? '<span class="tag' + (sp.statut === 'annule' ? ' off' : '') + '">' + SPORT_ICON[sp.type] + '</span>' : '';
-    var titre = iso === demain ? 'Demain' : e.w === 'next' ? dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); }) : JOUR_LABEL[e.j];
-    return '<div class="card day-card" id="day-' + e.w + '-' + e.j + '">' +
-      '<div class="day-head"><b>' + titre + '</b>' + tag +
-      '</div>' +
-      slotsActifs().map(function(s){ return e.w === 'cur' ? mealRow(e.j, s.key, true) : rowSuivante(e.j, s.key); }).join('') + '</div>';
-  }).join('');
-  if (suite > 0 || PLANNING_TOUT) el.innerHTML += '<button class="link" type="button" id="planningTout" style="margin:0 0 10px 2px;">' +
-    (PLANNING_TOUT ? '▴ Moins de jours' : '▾ Voir la suite (' + suite + ' jour' + (suite > 1 ? 's' : '') + ')') + '</button>';
-  var pt = document.getElementById('planningTout');
-  if (pt) pt.addEventListener('click', function(){ PLANNING_TOUT = !PLANNING_TOUT; renderPlanning(); });
-  wireAbsChips(el);
-  el.querySelectorAll('[data-rec-next]').forEach(function(r){
-    r.addEventListener('click', function(){ openRecipe(r.getAttribute('data-rec-next')); });
-  });
-  wireRows(el);
-}
 // Repas de la semaine suivante (préparée dès le vendredi) : en lecture, la fiche montre la recette.
 function rowSuivante(jour, k) {
   var sv = STATE.suivante, m = sv.plan[jour] && sv.plan[jour][k];
@@ -2563,6 +2610,7 @@ function showTab(name, keepPick) {
   document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('active', b.getAttribute('data-tab') === (name === 'recettes' ? 'today' : name)); });
   document.querySelectorAll('.tab').forEach(function(t){ t.classList.toggle('active', t.id === 'tab-' + name); });
   if (name === 'recettes' && STATE) renderRecettes();
+  if (name === 'today' && STATE && STATE.week && DAY_KEY) allerPage(joursPages().map(function(e){ return e.w + '|' + e.j; }).indexOf(DAY_KEY), false);
   window.scrollTo(0, 0);
 
 }
