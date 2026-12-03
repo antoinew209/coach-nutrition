@@ -123,7 +123,8 @@
   .j-st{display:flex;gap:8px;margin:2px 0 6px;}
   .j-st button{flex:1;border:1px solid var(--border);background:#fff;color:var(--text);border-radius:10px;padding:7px 6px;font-size:var(--fs-petit);cursor:pointer;margin:0;}
   .j-st button[data-st="mange"]{border-color:var(--accent);color:var(--accent);font-weight:600;}
-  .j-st-done{font-size:var(--fs-petit);color:var(--accent);margin:2px 0 6px;}
+  .j-st-done{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:var(--fs-petit);color:var(--accent);margin:2px 0 6px;}
+  .j-st button.link.j-add, .j-st-done button.link.j-add{flex:none;border:0;background:none;color:var(--accent);font-weight:600;padding:7px 2px;}
   .j-st-done button.link{padding:0;font-size:var(--fs-petit);}
   .j-q{color:var(--muted);}
   .j-r{display:flex;align-items:center;gap:10px;white-space:nowrap;color:var(--muted);font-size:var(--fs-petit);}
@@ -891,24 +892,27 @@ function slotJournalHtml(jour, k) {
   var h = '<div class="j-slot">' + (pliable
     ? '<div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="true"><b>' + label + '</b>' + puce + '<span>' + (kc ? nb(kc) + ' kcal ' : '') + '▾</span></div>'
     : '<div class="j-head"><b>' + label + '</b>' + puce + (kc ? '<span>' + nb(kc) + ' kcal</span>' : '') + '</div>');
+  // « + Aliment » sur la ligne Mangé / Pas mangé (demande user 03/12) ; sinon en bas du repas
+  var ajout = '<button class="link j-add" type="button" data-add="' + k + '">＋ Aliment</button>', ajoutPlace = false;
   if (prevu) {
     if (abs) {
       // rien de plus : la puce verte de l'en-tête dit « Rien à cuisiner » et sert à annuler
     } else if (et && et.statut === 'saute') {
-      if (!logs.length) h += '<div class="j-st-done">Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
+      if (!logs.length) { h += '<div class="j-st-done"><span>Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></span>' + ajout + '</div>'; ajoutPlace = true; }
     } else {
       h += mealRow(jour, k);
       if (!et) h += '<div class="j-st"><button type="button" data-st="mange" data-k="' + k + '">✓ Mangé</button>' +
-        (logs.length ? '' : '<button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button>') + '</div>';
-      else h += '<div class="j-st-done">✓ Mangé · ' + nb(et.kcal) + ' kcal · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
+        (logs.length ? '' : '<button type="button" data-st="saute" data-k="' + k + '">Pas mangé</button>') + ajout + '</div>';
+      else h += '<div class="j-st-done"><span>✓ Mangé · ' + nb(et.kcal) + ' kcal · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></span>' + ajout + '</div>';
+      ajoutPlace = true;
     }
   }
   h += logs.map(function(x){
     return '<div class="extra-line"><span>' + esc(x.label || (EXTRA_LABEL[x.type] || 'En plus')) + (x.qte ? ' <span class="j-q">· ' + esc(x.qte) + '</span>' : '') + '</span>' +
       '<span class="j-r">' + nb(x.kcal) + ' kcal<button class="link" type="button" data-rm-extra="' + esc(x.id) + '" aria-label="Retirer">✕</button></span></div>';
   }).join('');
-  return h + '<button class="link j-add" type="button" data-add="' + k + '">' +
-    (abs && !logs.length ? '＋ Noter ce que j\'ai mangé' : '＋ Ajouter un aliment') + '</button></div>';
+  return h + (ajoutPlace ? '' : '<button class="link j-add" type="button" data-add="' + k + '">' +
+    (abs && !logs.length ? '＋ Noter ce que j\'ai mangé' : '＋ Ajouter un aliment') + '</button>') + '</div>';
 }
 var EXTRA_LABEL = {'petit-dej': 'Petit déjeuner', collation: 'Collation', autre: 'En plus'};
 
