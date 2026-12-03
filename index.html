@@ -70,8 +70,7 @@
   .sport-ligne span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .sport-ligne .sport-rep{flex:none;margin-left:auto;overflow:visible;}
   .sport-ligne .link{flex:none;width:auto;margin:0;padding:0;font-size:var(--fs-petit);}
-  .cpt-prot{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:var(--fs-petit);color:var(--muted);}
-  .cpt-prot b{color:var(--text);font-size:var(--fs-titre);}
+  .cpt-top.cpt-prot{margin-top:6px;}
   .cpt-bar.prot span{background:#3f7fbf;}
   .ia-err{margin:8px 0;padding:8px 10px;border-radius:10px;background:#fdecea;color:var(--danger);font-size:0.85rem;}
   .ask-ai{display:flex;gap:8px;margin:0 0 6px;}
@@ -106,16 +105,17 @@
   .steps li{font-size:0.9rem;line-height:1.45;padding:5px 0;cursor:pointer;}
   .steps li::marker{color:var(--accent);font-weight:700;}
   .steps li.done{color:var(--muted);text-decoration:line-through;}
-  .compteur{background:var(--accent-light);border-radius:12px;padding:10px 12px;margin:2px 0 10px;}
-  .cpt-top{display:flex;justify-content:space-between;align-items:baseline;font-size:0.9rem;}
-  .cpt-top b{font-size:1.25rem;}
-  .cpt-bar{height:8px;background:#fff;border-radius:99px;margin:8px 0 4px;overflow:hidden;}
+  .compteur{background:var(--accent-light);border-radius:12px;padding:8px 12px;margin:2px 0 6px;}
+  .cpt-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--fs-petit);color:var(--muted);}
+  .cpt-top b{font-size:1.05rem;color:var(--text);}
+  .cpt-bar{height:6px;background:#fff;border-radius:99px;margin:4px 0 2px;overflow:hidden;}
   .cpt-bar span{display:block;height:100%;background:var(--accent);border-radius:99px;}
   .cpt-sub{font-size:0.75rem;color:var(--muted);}
   .j-slot{border-top:1px solid var(--border);padding:8px 0 4px;}
   .j-slot:first-of-type{border-top:none;}
   .j-head{display:flex;justify-content:space-between;align-items:center;font-size:var(--fs-titre);color:var(--muted);padding:4px 0;margin-bottom:2px;}
   .j-head b{color:var(--text);font-weight:600;}
+  .j-head .abs-chip{margin:0 auto 0 10px;padding:2px 10px;font-size:var(--fs-petit);font-weight:500;}
   .j-tog{width:100%;background:none;border:0;padding:4px 0;margin:0;font:inherit;font-size:var(--fs-titre);color:var(--muted);cursor:pointer;text-align:left;align-items:center;}
   .j-tog b{color:var(--text);font-weight:600;}
   .j-empty{display:flex;justify-content:space-between;align-items:center;font-size:var(--fs-titre);font-weight:600;color:var(--muted);padding:12px 0;}
@@ -723,7 +723,7 @@ function renderToday() {
     return;
   }
   title.textContent = 'Aujourd\'hui';
-  el.innerHTML = compteurHtml(t.jour) + absChipsHtml(t.weekStart, t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
+  el.innerHTML = compteurHtml(t.jour) + SLOTS.map(function(s){ return slotJournalHtml(t.jour, s.key); }).join('') +
     sportLigneHtml((STATE.week.sport || {})[t.jour]);
   var add = document.getElementById('addSport');
   if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
@@ -848,13 +848,13 @@ function compteJour(jour) {
 
 function compteurHtml(jour) {
   var c = compteJour(jour), reste = c.budget - c.mange, pct = c.budget ? Math.min(100, c.mange / c.budget * 100) : 0;
-  return '<div class="compteur"><div class="cpt-top"><span><b>' + nb(c.mange) + '</b> kcal mangées</span>' +
+  // compact (demande user 03/12) : « 1120 / 1830 kcal · reste 710 », puis la ligne protéines
+  return '<div class="compteur"><div class="cpt-top"><span><b>' + nb(c.mange) + '</b> / ' + nb(c.budget) + ' kcal</span>' +
     '<span class="' + (reste < 0 ? 'warn' : '') + '">' + (reste >= 0 ? 'reste ' + nb(reste) : nb(-reste) + ' de trop') + '</span></div>' +
     '<div class="cpt-bar"><span style="width:' + pct.toFixed(1) + '%"></span></div>' +
-    '<div class="cpt-sub">Objectif du jour : ' + nb(c.budget) + ' kcal</div>' +
-    (c.protCible ? '<div class="cpt-prot"><span><b>' + c.prot + ' g</b> de protéines</span><span>objectif ' + c.protCible + ' g</span></div>' +
-      '<div class="cpt-bar prot"><span style="width:' + Math.min(100, c.prot / c.protCible * 100).toFixed(1) + '%"></span></div>' +
-      (c.protInconnu ? '<div class="cpt-sub">' + c.protInconnu + ' aliment' + (c.protInconnu > 1 ? 's' : '') + ' sans protéines connues</div>' : '') : '') +
+    (c.protCible ? '<div class="cpt-top cpt-prot"><span><b>' + c.prot + '</b> / ' + c.protCible + ' g protéines</span>' +
+      (c.protInconnu ? '<span>' + c.protInconnu + ' aliment' + (c.protInconnu > 1 ? 's' : '') + ' sans prot.</span>' : '') + '</div>' +
+      '<div class="cpt-bar prot"><span style="width:' + Math.min(100, c.prot / c.protCible * 100).toFixed(1) + '%"></span></div>' : '') +
     '</div>';
 }
 
@@ -874,16 +874,20 @@ function slotJournalHtml(jour, k) {
   var abs = absent(STATE.week.weekStart, jour, k);
   // « Rien à cuisiner » sans rien de noté : reste ouvert pour dire ce qu'on a mangé (resto, tout prêt)
   var pliable = logs.length || et, ouvert = REPAS_OUVERTS[jour + '|' + k];
+  var prevu = actif && STATE.week.plan[jour] && STATE.week.plan[jour][k];
+  // « Rien à cuisiner » sur la ligne du repas (demande user 03/12), sauf si le plat est coché mangé
+  var puce = prevu && !(et && et.statut === 'mange') ? '<button type="button" class="abs-chip' + (abs ? ' on' : '') + '" aria-pressed="' + !!abs + '" data-abs="' +
+    STATE.week.weekStart + '|' + jour + '|' + k + '">🍽️ Rien à cuisiner</button>' : '';
   if (pliable && !ouvert) {
-    var resume = kc ? nb(kc) + ' kcal' : abs ? 'Rien à cuisiner' : et && et.statut === 'saute' ? 'Pas mangé' : '';
-    return '<div class="j-slot"><button type="button" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b><span>' + resume + ' ›</span></button></div>';
+    var resume = kc ? nb(kc) + ' kcal' : abs ? '' : et && et.statut === 'saute' ? 'Pas mangé' : '';
+    return '<div class="j-slot"><div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b>' + puce + '<span>' + resume + ' ›</span></div></div>';
   }
   var h = '<div class="j-slot">' + (pliable
-    ? '<button type="button" class="j-head j-tog" data-tog="' + k + '" aria-expanded="true"><b>' + label + '</b><span>' + (kc ? nb(kc) + ' kcal ' : '') + '▾</span></button>'
-    : '<div class="j-head"><b>' + label + '</b>' + (kc ? '<span>' + nb(kc) + ' kcal</span>' : '') + '</div>');
-  if (actif && STATE.week.plan[jour] && STATE.week.plan[jour][k]) {
-    if (absent(STATE.week.weekStart, jour, k)) {
-      h += '<div class="j-st-done">🍽️ Rien à cuisiner (resto, tout prêt…) · <button class="link" type="button" data-abs-k="' + k + '">Annuler</button></div>';
+    ? '<div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="true"><b>' + label + '</b>' + puce + '<span>' + (kc ? nb(kc) + ' kcal ' : '') + '▾</span></div>'
+    : '<div class="j-head"><b>' + label + '</b>' + puce + (kc ? '<span>' + nb(kc) + ' kcal</span>' : '') + '</div>');
+  if (prevu) {
+    if (abs) {
+      // rien de plus : la puce verte de l'en-tête dit « Rien à cuisiner » et sert à annuler
     } else if (et && et.statut === 'saute') {
       if (!logs.length) h += '<div class="j-st-done">Pas mangé · <button class="link" type="button" data-st="" data-k="' + k + '">Annuler</button></div>';
     } else {
@@ -1767,7 +1771,7 @@ function absChipsHtml(weekStart, jour) {
 }
 function wireAbsChips(el) {
   el.querySelectorAll('[data-abs]').forEach(function(b){
-    b.addEventListener('click', function(){ var p = b.getAttribute('data-abs').split('|'); basculeAbsence(p[0], p[1], p[2]); });
+    b.addEventListener('click', function(ev){ ev.stopPropagation(); var p = b.getAttribute('data-abs').split('|'); basculeAbsence(p[0], p[1], p[2]); });
   });
 }
 
