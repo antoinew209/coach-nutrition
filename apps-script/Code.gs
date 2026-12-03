@@ -346,7 +346,51 @@ var NOUVEAUTES = [
   N_('nv33', 'Bœuf sauté aux brocolis et riz', 'rapide', 20, 600, 42, 75, 12,
     [I_('Riz', 80, 'g', C_FC), I_('Rumsteak', 130, 'g', C_PR), I_('Brocoli', 150, 'g', C_FL), I_('Sauce huitre', 20, 'ml', C_EP), I_('Sauce soja', 10, 'ml', C_EP), I_('Fecule de mais', 5, 'g', C_EP), I_('Ail', 1, 'gousse', C_FL)]),
   N_('nv34', 'Nouilles dan dan au bœuf', 'rapide', 20, 680, 40, 75, 22,
-    [I_('Nouilles ramen', 90, 'g', C_FC), I_('Boeuf hache 5%', 100, 'g', C_PR), I_('Tahine', 20, 'g', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Epinards frais', 50, 'g', C_FL), I_('Oignon nouveau', 15, 'g', C_FL)])
+    [I_('Nouilles ramen', 90, 'g', C_FC), I_('Boeuf hache 5%', 100, 'g', C_PR), I_('Tahine', 20, 'g', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Epinards frais', 50, 'g', C_FL), I_('Oignon nouveau', 15, 'g', C_FL)]),
+  // --- Hyper proteinees (03/12, demande user : ≥ 35 % des kcal en proteines, dans le style de ses favoris :
+  // satay, sesame, coreen, cambodgien, poke, pesto, wraps, tenders...). Macros calculees depuis une table type Ciqual. ---
+  N_('nvp1', 'Poulet satay protéiné (sauce skyr-cacahuète), riz et brocolis', 'normal', 25, 630, 62, 60, 14,
+    [I_('Riz', 60, 'g', C_FC), I_('Blanc de poulet', 180, 'g', C_PR), I_('Brocoli', 150, 'g', C_FL), I_('Beurre de cacahuete', 12, 'g', C_EP), I_('Skyr', 60, 'g', C_CO), I_('Sauce soja', 15, 'ml', C_EP), I_('Citron', 0.5, 'pc', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp2', 'Bœuf sauce sésame, haricots verts et riz', 'normal', 25, 545, 49, 56, 13,
+    [I_('Riz', 55, 'g', C_FC), I_('Rumsteak', 180, 'g', C_PR), I_('Haricots verts', 150, 'g', C_FL), I_('Sauce soja', 15, 'ml', C_EP), I_('Graines de sesame', 5, 'g', C_EP), I_('Huile de sesame', 3, 'ml', C_EP), I_('Miel', 5, 'g', C_EP), I_('Ail', 1, 'gousse', C_FL)]),
+  N_('nvp3', 'Poulet coréen gochujang (Air Fryer), riz et concombre', 'normal', 25, 535, 52, 67, 5,
+    [I_('Riz', 60, 'g', C_FC), I_('Blanc de poulet', 190, 'g', C_PR), I_('Sauce gochujang', 20, 'g', C_EP), I_('Sauce soja', 10, 'ml', C_EP), I_('Miel', 8, 'g', C_EP), I_('Ail', 1, 'gousse', C_FL), I_('Concombre', 100, 'g', C_FL), I_('Graines de sesame', 3, 'g', C_EP)]),
+  N_('nvp4', 'Loc lac léger (rumsteak, œuf, salade, tomates), riz', 'normal', 25, 580, 54, 48, 18,
+    [I_('Riz', 50, 'g', C_FC), I_('Rumsteak', 180, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Tomate', 100, 'g', C_FL), I_('Salade', 40, 'g', C_FL), I_('Oignon', 40, 'g', C_FL), I_('Sauce soja', 15, 'ml', C_EP), I_('Citron', 0.5, 'pc', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp5', 'Poulet grillé à la citronnelle façon cambodgienne, riz et crudités', 'normal', 30, 530, 51, 60, 8,
+    [I_('Riz', 60, 'g', C_FC), I_('Blanc de poulet', 190, 'g', C_PR), I_('Citronnelle', 1, 'tige', C_FL), I_('Ail', 1, 'gousse', C_FL), I_('Sauce poisson', 10, 'ml', C_EP), I_('Sucre', 5, 'g', C_EP), I_('Carotte', 50, 'g', C_FL), I_('Concombre', 80, 'g', C_FL), I_('Salade', 30, 'g', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp6', 'Cabillaud laqué au miso, riz et edamame', 'normal', 25, 535, 52, 62, 8,
+    [I_('Riz', 60, 'g', C_FC), I_('Dos de cabillaud', 200, 'g', C_PR), I_('Edamame', 80, 'g', C_FL), I_('Pate miso', 15, 'g', C_EP), I_('Miel', 5, 'g', C_EP), I_('Sauce soja', 5, 'ml', C_EP), I_('Oignon nouveau', 15, 'g', C_FL), I_('Graines de sesame', 3, 'g', C_EP)]),
+  N_('nvp7', 'Pokébowl thon, edamame, sauce skyr-sriracha', 'rapide', 15, 570, 54, 62, 10,
+    [I_('Riz a sushi', 60, 'g', C_FC), I_('Thon frais', 150, 'g', C_PR), I_('Edamame', 60, 'g', C_FL), I_('Concombre', 80, 'g', C_FL), I_('Carotte', 40, 'g', C_FL), I_('Avocat', 0.25, 'pc', C_FL), I_('Skyr', 40, 'g', C_CO), I_('Sriracha', 10, 'g', C_EP), I_('Sauce soja', 10, 'ml', C_EP)]),
+  N_('nvp8', 'Onigiris au thon (skyr-sriracha) et edamame', 'rapide', 15, 575, 59, 69, 7,
+    [I_('Riz a sushi', 70, 'g', C_FC), I_('Thon en boite', 140, 'g', C_PR), I_('Skyr', 40, 'g', C_CO), I_('Sriracha', 10, 'g', C_EP), I_('Feuilles nori', 2, 'pc', C_EP), I_('Edamame', 100, 'g', C_FL), I_('Sauce soja', 5, 'ml', C_EP)]),
+  N_('nvp9', 'Pâtes au pesto et poulet grillé', 'rapide', 20, 595, 53, 54, 17,
+    [I_('Pates', 70, 'g', C_FC), I_('Blanc de poulet', 170, 'g', C_PR), I_('Basilic frais', 5, 'g', C_FL), I_('Parmesan', 8, 'g', C_CO), I_('Pignons', 3, 'g', C_EP), I_('Huile olive', 10, 'ml', C_EP), I_('Ail', 1, 'gousse', C_FL), I_('Tomates cerises', 100, 'g', C_FL)]),
+  N_('nvp10', 'Pâtes saumon fumé et crevettes, sauce skyr-citron', 'rapide', 20, 585, 58, 56, 13,
+    [I_('Pates', 70, 'g', C_FC), I_('Saumon fume', 80, 'g', C_PR), I_('Crevettes', 80, 'g', C_PR), I_('Skyr', 100, 'g', C_CO), I_('Parmesan', 8, 'g', C_CO), I_('Citron', 0.5, 'pc', C_FL), I_('Epinards frais', 50, 'g', C_FL)]),
+  N_('nvp11', 'Pâtes bolognaise au bœuf 5%', 'normal', 30, 580, 51, 56, 17,
+    [I_('Pates', 60, 'g', C_FC), I_('Boeuf hache 5%', 180, 'g', C_PR), I_('Tomates concassees', 150, 'g', C_EP), I_('Oignon', 40, 'g', C_FL), I_('Carotte', 40, 'g', C_FL), I_('Ail', 1, 'gousse', C_FL), I_('Parmesan', 8, 'g', C_CO), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp12', 'Wraps de poulet épicé, sauce blanche au skyr', 'rapide', 20, 575, 61, 49, 14,
+    [I_('Tortilla ble', 2, 'pc', C_FC), I_('Blanc de poulet', 170, 'g', C_PR), I_('Epices fajitas', 5, 'g', C_EP), I_('Skyr', 80, 'g', C_CO), I_('Ail', 1, 'gousse', C_FL), I_('Salade', 40, 'g', C_FL), I_('Tomate', 60, 'g', C_FL), I_('Cheddar', 15, 'g', C_CO)]),
+  N_('nvp13', 'Burger de poulet grillé sauce skyr-sriracha, frites de patate douce', 'normal', 30, 635, 57, 66, 16,
+    [I_('Pain burger', 1, 'pc', C_FC), I_('Blanc de poulet', 170, 'g', C_PR), I_('Cheddar', 15, 'g', C_CO), I_('Skyr', 40, 'g', C_CO), I_('Sriracha', 10, 'g', C_EP), I_('Salade', 20, 'g', C_FL), I_('Tomate', 50, 'g', C_FL), I_('Patate douce', 150, 'g', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp14', 'Bowl mexicain protéiné (poulet, haricots noirs, maïs, skyr)', 'normal', 25, 640, 62, 69, 10,
+    [I_('Riz', 40, 'g', C_FC), I_('Blanc de poulet', 170, 'g', C_PR), I_('Haricots noirs', 100, 'g', C_EP), I_('Mais', 50, 'g', C_EP), I_('Tomates cerises', 80, 'g', C_FL), I_('Salade', 30, 'g', C_FL), I_('Skyr', 60, 'g', C_CO), I_('Avocat', 0.25, 'pc', C_FL), I_('Epices fajitas', 5, 'g', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+  N_('nvp15', 'Salade poulet grillé, œufs, maïs, avocat (sauce skyr)', 'rapide', 15, 510, 61, 17, 20,
+    [I_('Blanc de poulet', 160, 'g', C_PR), I_('Oeufs', 2, 'pc', C_CO), I_('Salade', 80, 'g', C_FL), I_('Mais', 50, 'g', C_EP), I_('Tomates cerises', 100, 'g', C_FL), I_('Avocat', 0.25, 'pc', C_FL), I_('Skyr', 50, 'g', C_CO), I_('Citron', 0.5, 'pc', C_FL)]),
+  N_('nvp16', 'Salade de lentilles, thon et feta', 'rapide', 15, 505, 52, 39, 14,
+    [I_('Lentilles vertes', 50, 'g', C_EP), I_('Thon en boite', 130, 'g', C_PR), I_('Feta', 30, 'g', C_CO), I_('Tomates cerises', 100, 'g', C_FL), I_('Oignon rouge', 30, 'g', C_FL), I_('Mais', 40, 'g', C_EP), I_('Huile olive', 5, 'ml', C_EP), I_('Citron', 0.5, 'pc', C_FL)]),
+  N_('nvp17', 'Riz sauté kimchi, poulet et œuf', 'rapide', 20, 540, 51, 52, 13,
+    [I_('Riz', 60, 'g', C_FC), I_('Blanc de poulet', 160, 'g', C_PR), I_('Kimchi', 80, 'g', C_EP), I_('Oeufs', 1, 'pc', C_CO), I_('Sauce soja', 10, 'ml', C_EP), I_('Oignon nouveau', 15, 'g', C_FL), I_('Huile de sesame', 5, 'ml', C_EP)]),
+  N_('nvp18', 'Tenders de poulet panés au four (Air Fryer), sauce skyr-ail, patate douce', 'normal', 30, 625, 67, 55, 15,
+    [I_('Blanc de poulet', 200, 'g', C_PR), I_('Chapelure', 30, 'g', C_EP), I_('Oeufs', 1, 'pc', C_CO), I_('Skyr', 60, 'g', C_CO), I_('Ail', 1, 'gousse', C_FL), I_('Patate douce', 150, 'g', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp19', 'Nouilles de riz crevettes-poulet à la citronnelle', 'normal', 25, 515, 52, 55, 8,
+    [I_('Nouilles de riz', 50, 'g', C_FC), I_('Crevettes', 100, 'g', C_PR), I_('Blanc de poulet', 100, 'g', C_PR), I_('Citronnelle', 1, 'tige', C_FL), I_('Carotte', 50, 'g', C_FL), I_('Concombre', 60, 'g', C_FL), I_('Salade', 30, 'g', C_FL), I_('Sauce poisson', 15, 'ml', C_EP), I_('Sucre', 5, 'g', C_EP), I_('Citron', 0.5, 'pc', C_FL), I_('Cacahuetes', 10, 'g', C_EP)]),
+  N_('nvp20', 'Nouilles sautées au bœuf, brocolis et sauce huître', 'normal', 25, 530, 48, 52, 13,
+    [I_('Nouilles de riz', 50, 'g', C_FC), I_('Rumsteak', 180, 'g', C_PR), I_('Brocoli', 150, 'g', C_FL), I_('Sauce huitre', 20, 'ml', C_EP), I_('Sauce soja', 10, 'ml', C_EP), I_('Ail', 1, 'gousse', C_FL), I_('Huile olive', 5, 'ml', C_EP)]),
+  N_('nvp21', 'Ramen protéiné au poulet et œuf', 'normal', 30, 540, 57, 49, 11,
+    [I_('Nouilles ramen', 60, 'g', C_FC), I_('Blanc de poulet', 150, 'g', C_PR), I_('Oeufs', 1, 'pc', C_CO), I_('Bouillon de volaille', 400, 'ml', C_EP), I_('Pate miso', 10, 'g', C_EP), I_('Sauce soja', 15, 'ml', C_EP), I_('Champignons', 60, 'g', C_FL), I_('Epinards frais', 50, 'g', C_FL), I_('Oignon nouveau', 15, 'g', C_FL)])
 ];
 RECIPES = RECIPES.concat(NOUVEAUTES);
 
@@ -419,7 +463,9 @@ var INGREDIENT_TAGS = {
   'Nouilles soba': ['gluten'], 'Pate miso': ['soja'], 'Bouillon de volaille': ['viande'], 'Chair a saucisse': ['viande'],
   'Echine de porc': ['viande'], 'Poitrine de porc': ['viande'], 'Ricotta': ['lait'], 'Croutons': ['gluten'],
   'Sauce Cesar': ['lait', 'oeufs', 'poisson'], 'Pain pita': ['gluten'], 'Sauce okonomiyaki': ['gluten', 'soja'],
-  'Thon frais': ['poisson'], 'Pate tikka masala': ['lait']
+  'Thon frais': ['poisson'], 'Pate tikka masala': ['lait'],
+  // --- plats hyper proteines (03/12) ; kimchi : souvent a la sauce poisson / crevettes ---
+  'Skyr': ['lait'], 'Dos de cabillaud': ['poisson'], 'Kimchi': ['poisson', 'crustaces']
 };
 var REGIME_EXCLUT = {
   omnivore: [],
@@ -966,6 +1012,14 @@ function collectUsedIds(plan, exceptJour, exceptSlot) {
 // celles les plus riches en proteines, pour la satiete et la preservation musculaire.
 var PROTEIN_BONUS_PERTE_GRAS = 3; // kcal "virtuels" soustraits par gramme de proteines
 
+// Tirage des plats (03/12, demande user « cibler des recettes hyper proteinees ») : a gout egal, la
+// chance d'un plat croit avec la part de ses kcal venant des proteines : (part / 20 %)^2, soit
+// x1 a 20 %, x3 a 35 %, x0,25 a 10 % (plancher 0,15). Vaut pour tous les objectifs.
+function poidsProteines_(r) {
+  if (!r || !r.kcal) return 1;
+  return Math.max(0.15, Math.pow((4 * r.proteines / r.kcal) / 0.2, 2));
+}
+
 function scoreRecipe(r, targetKcal, objectif) {
   var score = Math.abs(r.kcal - targetKcal);
   if (objectif === 'perte-gras') score -= r.proteines * PROTEIN_BONUS_PERTE_GRAS;
@@ -1047,14 +1101,12 @@ function pickRecipe(slotKey, dayTemps, targetKcal, usedIds, excludeId, ctx) {
     return pool[0];
   }
   // Plats : on ecarte ceux qu'il faudrait reduire ou agrandir au-dela des bornes, puis tirage au sort
-  // (plat de la semaine passee x0,25 ; en perte de gras, un peu plus de chances aux plats proteines).
+  // (plat de la semaine passee x0,25 ; plus le plat est proteine, plus il a de chances : poidsProteines_).
   var dansBornes = pool.filter(function (r) { var x = targetKcal / r.kcal; return x >= PORTION_MIN && x <= PORTION_MAX; });
   if (dansBornes.length) pool = dansBornes;
   var recent = ctx.recent || {};
   var poids = pool.map(function (r) {
-    var w = recent[r.id] ? RECENT_PENALITE : 1;
-    if (ctx.objectif === 'perte-gras') w *= 0.7 + 0.6 * Math.min(1, (4 * r.proteines / r.kcal) / 0.3);
-    return w;
+    return (recent[r.id] ? RECENT_PENALITE : 1) * poidsProteines_(r);
   });
   var total = poids.reduce(function (a, b) { return a + b; }, 0), x = RANDOM_() * total, i = 0;
   while (i < pool.length - 1 && x >= poids[i]) { x -= poids[i]; i++; }
@@ -1124,7 +1176,7 @@ function pickNouveaute_(slotKey, dayTemps, targetKcal, usedIds, ctx) {
   if (dansBornes.length) pool = dansBornes;
   if (!ctx.freq) ctx.freq = profilGout_(gouts);
   var poids = pool.map(function (r) {
-    return (r.nouveau ? 1 : 0.4) * (0.3 + 3 * similarite_(r, ctx.freq)) / (1 + (essais[r.id] || 0));
+    return (r.nouveau ? 1 : 0.4) * (0.3 + 3 * similarite_(r, ctx.freq)) * poidsProteines_(r) / (1 + (essais[r.id] || 0));
   });
   var total = poids.reduce(function (a, b) { return a + b; }, 0), x = RANDOM_() * total, i = 0;
   while (i < pool.length - 1 && x >= poids[i]) { x -= poids[i]; i++; }
