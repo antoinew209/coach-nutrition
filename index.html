@@ -1355,7 +1355,7 @@ function attenteIA(el, texte) {
     var s = Math.round((Date.now() - t0) / 1000);
     el.firstChild.textContent = '✨ Estimation en cours… ' + s + ' s';
     if (s >= 10 && el.id === 'iaAttente' && !document.getElementById('iaLibre')) {
-      el.insertAdjacentHTML('afterend', '<p class="macro-line">L\'IA est lente en ce moment (jusqu\'à 1 min 30).</p>' +
+      el.insertAdjacentHTML('afterend', '<p class="macro-line">L\'IA est lente en ce moment (jusqu\'à 1 min).</p>' +
         '<button class="secondary ia-btn" type="button" id="iaLibre">✏️ Taper les kcal moi-même</button>');
       document.getElementById('iaLibre').addEventListener('click', function(){ clearInterval(iv); openSaisieLibre(texte); });
     }
@@ -1368,12 +1368,15 @@ function estimerIA(texte, dataUrl, siEchec) {
     '<p class="macro-line" id="iaAttente">✨ Estimation en cours…</p>';
   if (box) attenteIA(document.getElementById('iaAttente'), texte);
   var b64 = dataUrl ? dataUrl.split(',')[1] : '';
-  run('estimerPlat', [texte, b64, dataUrl ? 'image/jpeg' : ''], {queueable:false, delai:90000}).then(function(r){
+  var t0 = Date.now();
+  // 55 s : au-delà, Safari sur iPhone coupe souvent la requête (« pas de connexion » trompeur, 04/12)
+  run('estimerPlat', [texte, b64, dataUrl ? 'image/jpeg' : ''], {queueable:false, delai:55000}).then(function(r){
     if (!SHEET || SHEET.jour !== jour || SHEET.kind !== kind) return; // passé à la saisie manuelle entre-temps
     openIaResultat(r, jour, slot, dataUrl);
   }).catch(function(err){
-    var m = err && err.message === 'timeout' ? 'l\'IA n\'a pas répondu à temps, réessayez'
-      : err instanceof TypeError ? 'pas de connexion' : (err && err.message) || 'erreur inconnue';
+    var s = Math.round((Date.now() - t0) / 1000);
+    var m = err && err.message === 'timeout' || (err instanceof TypeError && s >= 45) ? 'l\'IA n\'a pas répondu à temps (' + s + ' s), réessayez ou tapez les kcal'
+      : err instanceof TypeError ? 'pas de connexion (' + err.message + ', ' + s + ' s)' : (err && err.message) || 'erreur inconnue';
     showToast('Estimation impossible : ' + m);
     if (siEchec) siEchec();
     if (SHEET && SHEET.kind === 'food') foodResults();

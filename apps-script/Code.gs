@@ -1789,6 +1789,7 @@ function estimerPlat_(texte, imageB64, mediaType) {
 // Google. Modeles Flash gratuits, le plus rapide d'abord (Flash-Lite, reflexion minimale : le user
 // trouvait l'estimation lente le 01/12), les autres en secours si le modele est absent, sans quota
 // ou sature (503 « high demand », frequent sur 3.8 Flash le 01/12) ; tous satures -> 2e tour apres 2 s.
+var IA_BUDGET_MS = 35000;
 var GEMINI_MODELES = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
 function schemaGemini_(s) { // meme schema, sans additionalProperties (pas toujours accepte)
   if (Array.isArray(s)) return s.map(schemaGemini_);
@@ -1823,12 +1824,15 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
   var entree = [];
   if (imageB64) entree.push({type: 'image', data: imageB64, mime_type: mediaType});
   entree.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
-  var trace = [], quota = 0, sature = 0;
-  for (var tour = 0; tour < 2; tour++) {
+  // Temps borne (04/12, « pas de connexion » sur iPhone) : Safari coupe une requete restee ~60 s sans
+  // reponse ; passe IA_BUDGET_MS, on n'essaie plus d'autre modele et on le dit.
+  var trace = [], quota = 0, sature = 0, debut = Date.now(), lent = false;
+  for (var tour = 0; tour < 2 && !lent; tour++) {
     if (tour) Utilities.sleep(2000);
     for (var i = 0; i < GEMINI_MODELES.length; i++) {
+      if (Date.now() - debut > IA_BUDGET_MS) { lent = true; break; }
       var m = GEMINI_MODELES[i], r = requeteGemini_(cle, m, entree), code = r.code;
-      trace.push(m.replace('gemini-', '') + ' ' + code);
+      trace.push(m.replace('gemini-', '') + ' ' + code + ' ' + Math.round(r.ms / 1000) + 's');
       // modele absent, quota epuise ou modele sature : modele suivant
       if (code === 404) continue;
       if (code === 429) { quota++; continue; }
@@ -1841,7 +1845,8 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
     }
     if (!sature) break; // inutile de refaire un tour pour des quotas epuises ou des modeles absents
   }
-  throw new Error((sature ? 'service IA surcharge, reessayez dans un instant'
+  throw new Error((lent ? 'l\'IA met trop de temps a repondre, reessayez ou tapez les kcal'
+    : sature ? 'service IA surcharge, reessayez dans un instant'
     : quota ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal' : 'modele IA introuvable') +
     ' (' + trace.join(', ') + ')');
 }
