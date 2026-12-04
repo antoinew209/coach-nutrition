@@ -614,13 +614,30 @@ function timeout(promise, ms) {
 
 // run(): tente l'appel reseau. En cas d'echec reseau -> mise en file (sauf 'data').
 // En cas d'erreur serveur ({error}) -> rejet definitif (pas de mise en file).
+// Reponses depassees (bug du 04/12 : un repas coche Mange se « decochait » quelques secondes) :
+// chaque reponse porte l'etat du serveur au moment de SA modification. Si d'autres modifications
+// sont encore en route, elle ne contient pas les suivantes : on la laisse de cote (null, comme une
+// mise en file) et l'ecran optimiste reste. Quand la derniere arrive apres un chevauchement, on
+// relit l'etat complet. Meme chose pour 'data' si une modification est partie entre-temps.
+var LECTURES = {data: true, estimerPlat: true};
+var EN_VOL = 0, CHEVAUCHE = false, NB_ENVOIS = 0;
 function run(fn, args, opts) {
   opts = opts || {};
+  var ecrit = !LECTURES[fn], vu = NB_ENVOIS, fini = false;
+  if (ecrit) { EN_VOL++; NB_ENVOIS++; if (EN_VOL > 1) CHEVAUCHE = true; }
+  var fin = function(){ if (ecrit && !fini) { fini = true; EN_VOL--; } };
   return timeout(callRemote(fn, args), opts.delai || 30000).then(function(res){
+    fin();
     if (res && res.error) throw new Error(res.error);
-    if (res && res.result) saveCache(res.result);
-    return res.result;
+    var r = res && res.result;
+    if (!r) return r;
+    var depasse = ecrit ? EN_VOL > 0 : (EN_VOL > 0 || vu !== NB_ENVOIS);
+    if (depasse && (opts.queueable || fn === 'data')) return null;
+    if (ecrit && EN_VOL === 0 && CHEVAUCHE) { CHEVAUCHE = false; setTimeout(fetchData, 0); }
+    saveCache(r);
+    return r;
   }).catch(function(err){
+    fin();
     if (err && err.message === 'timeout' || err instanceof TypeError) {
       if (opts.queueable) {
         enqueue(fn, args, opts.queueKey);
@@ -651,7 +668,7 @@ function flushQueue() {
       q.shift(); saveQueue(q); updatePendingBanner();
       return flushQueue();
     }
-    if (res && res.result) { saveCache(res.result); STATE = res.result; }
+    if (res && res.result && EN_VOL === 0) { saveCache(res.result); STATE = res.result; }
     q.shift(); saveQueue(q); updatePendingBanner();
     return flushQueue();
   }).catch(function(err){
