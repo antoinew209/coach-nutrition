@@ -623,6 +623,11 @@ var LECTURES = {data: true, estimerPlat: true};
 var EN_VOL = 0, CHEVAUCHE = false, NB_ENVOIS = 0;
 function run(fn, args, opts) {
   opts = opts || {};
+  if (SEM === 'next' && REPAS_FNS[fn] && STATE.suivante) {
+    var ws = STATE.suivante.weekStart;
+    args = [ws, fn, args]; fn = 'suivante';
+    opts = {queueable: opts.queueable, queueKey: opts.queueKey && 'sv:' + ws + ':' + opts.queueKey, delai: opts.delai};
+  }
   var ecrit = !LECTURES[fn], vu = NB_ENVOIS, fini = false;
   if (ecrit) { EN_VOL++; NB_ENVOIS++; if (EN_VOL > 1) CHEVAUCHE = true; }
   var fin = function(){ if (ecrit && !fini) { fini = true; EN_VOL--; } };
@@ -723,8 +728,40 @@ function fetchData() {
 }
 
 function estP2() { return !!(STATE && STATE.moi === 'p2'); }
+
+// Semaine suivante (04/12, demande user « même présentation pour chaque jour, même au-delà de 4 jours ») :
+// ses jours s'affichent et se modifient comme ceux de la semaine en cours. Le temps de dessiner une de ses
+// pages, ou d'un toucher dessus (ou sur la fiche ouverte depuis l'une d'elles), STATE.week EST la semaine
+// suivante ; run() envoie alors les actions d'un repas via « suivante » ; les rendus attendent la fin.
+var SEM = 'cur', SEM_SAUVE = null, RENDU_DIFFERE = false, SHEET_SEM = 'cur';
+var REPAS_FNS = {regenerateMeal: 1, setMeal: 1, setPersonnes: 1, addExtra: 1, removeExtra: 1};
+function entreSuivante() {
+  if (SEM === 'next' || !STATE || !STATE.suivante) return false;
+  SEM_SAUVE = {s: STATE, w: STATE.week, f: STATE.sportFacteurs};
+  STATE.week = STATE.suivante; STATE.sportFacteurs = STATE.facteursSuivante || {}; SEM = 'next';
+  return true;
+}
+function sortSuivante() {
+  if (SEM !== 'next') return;
+  var v = SEM_SAUVE; SEM = 'cur'; SEM_SAUVE = null;
+  if (v.s === STATE) { STATE.week = v.w; STATE.sportFacteurs = v.f; }
+  if (RENDU_DIFFERE) { RENDU_DIFFERE = false; render(); }
+}
+function surSuivante(fn) {
+  var entre = entreSuivante();
+  try { return fn(); } finally { if (entre) sortSuivante(); }
+}
+// toucher sur une page (ou la fiche) de la semaine suivante : le gestionnaire du bouton s'exécute dedans
+function ecouteSuivante(el, actif) {
+  ['click', 'keydown', 'change'].forEach(function(t){
+    el.addEventListener(t, function(){ if (actif() && entreSuivante()) setTimeout(sortSuivante, 0); }, true);
+    el.addEventListener(t, sortSuivante);
+  });
+}
+
 function render() {
   if (!STATE) return;
+  if (SEM === 'next') { RENDU_DIFFERE = true; return; }
   document.body.classList.toggle('p2', estP2());
   document.getElementById('weekLabel').textContent = STATE.week ? 'Semaine du ' + formatDate(STATE.week.weekStart) : '';
   renderToday();
@@ -812,10 +849,11 @@ function wireRows(el) {
   el.querySelectorAll('[data-rnd]').forEach(function(b){
     b.addEventListener('click', function(e){
       e.stopPropagation();
-      var p = b.getAttribute('data-rnd').split('|');
+      var p = b.getAttribute('data-rnd').split('|'), sem = SEM;
       b.disabled = true; b.textContent = '⏳';
       run('regenerateMeal', [p[0], p[1]], {queueable:false}).then(function(result){
-        if (result) { STATE = result; render(); showToast('Nouveau plat : ' + ((STATE.week.plan[p[0]] || {})[p[1]] || {}).nom); }
+        var wk = function(){ return sem === 'next' && STATE.suivante ? STATE.suivante : STATE.week; };
+        if (result) { STATE = result; render(); showToast('Nouveau plat : ' + ((wk().plan[p[0]] || {})[p[1]] || {}).nom); }
       }).catch(function(err){ showToast('Erreur : ' + err.message); b.disabled = false; b.textContent = '🔀'; });
     });
   });
@@ -823,7 +861,7 @@ function wireRows(el) {
     b.addEventListener('click', function(e){
       e.stopPropagation();
       var p = b.getAttribute('data-pick').split('|');
-      PICK = {jour: p[0], slot: p[1], from: currentTab()};
+      PICK = {jour: p[0], slot: p[1], from: currentTab(), sem: SEM};
       showTab('recettes', true);
     });
   });
@@ -903,20 +941,24 @@ function pageJourHtml(e, i, t) {
   var titre = iso === aujIso ? 'Aujourd\'hui' : iso === demain ? 'Demain' : dateLongue(iso).replace(/^./, function(c){ return c.toUpperCase(); });
   var h = '<section class="card day-page" data-i="' + i + '"><h3 class="sec">' + titre +
     (iso === aujIso || iso === demain ? '<small>' + dateLongue(iso) + '</small>' : '') + '</h3>';
-  if (e.w === 'next') return h + slotsActifs().map(function(s){ return rowSuivante(e.j, s.key); }).join('') + '</section>';
-  var auj = iso === aujIso, sp = (STATE.week.sport || {})[e.j];
-  var vides = SLOTS.filter(function(s){ return slotVide(e.j, s.key); });
+  var corps = function(){ return corpsJour(e.j, iso === aujIso); };
+  return h + (e.w === 'next' ? surSuivante(corps) : corps()) + '</section>';
+}
+function corpsJour(j, auj) {
+  var sp = (STATE.week.sport || {})[j];
+  var vides = SLOTS.filter(function(s){ return slotVide(j, s.key); });
   var sportBas = auj ? sportLigneHtml(sp) : sportInfoHtml(sp);
-  return h + (auj ? sportQuestionHtml(sp) : '') + compteurHtml(e.j) +
-    SLOTS.filter(function(s){ return !slotVide(e.j, s.key); }).map(function(s){
-      return slotJournalHtml(e.j, s.key, !auj).replace('<div class="j-slot', '<div data-k="' + s.key + '" class="j-slot'); }).join('') +
-    extrasHtml(vides, sportBas) + (sportBas.indexOf('id="addSport"') >= 0 ? '' : sportBas) + '</section>';
+  return (auj ? sportQuestionHtml(sp) : '') + compteurHtml(j) +
+    SLOTS.filter(function(s){ return !slotVide(j, s.key); }).map(function(s){
+      return slotJournalHtml(j, s.key, !auj).replace('<div class="j-slot', '<div data-k="' + s.key + '" class="j-slot'); }).join('') +
+    extrasHtml(vides, sportBas) + (sportBas.indexOf('id="addSport"') >= 0 ? '' : sportBas);
 }
 function stripLabel(e, i, t) {
   if (e.w === 'cur' && e.j === t.jour && e.ws === t.weekStart) return 'Auj.';
   return JOUR_LABEL[e.j].slice(0, 3) + ' ' + Number(isoDe(e.ws, e.j).slice(8));
 }
 function renderToday() {
+  if (SEM === 'next') { RENDU_DIFFERE = true; return; }
   renderSportToday();
   var t = todayJour(), pager = document.getElementById('dayPager'), strip = document.getElementById('dayStrip');
   if (!STATE.week || STATE.week.weekStart !== t.weekStart) {
@@ -932,22 +974,16 @@ function renderToday() {
   pager.innerHTML = pages.map(function(e, i){ return pageJourHtml(e, i, t); }).join('');
   pager.querySelectorAll('.day-page').forEach(function(pg, i){
     var e = pages[i];
-    if (e.w === 'next') {
-      pg.querySelectorAll('[data-rec-next]').forEach(function(r){
-        r.addEventListener('click', function(){ openRecipe(r.getAttribute('data-rec-next')); });
-      });
-      wireAbsChips(pg);
-      return;
-    }
+    if (e.w === 'next') ecouteSuivante(pg, function(){ return true; });
     wireRows(pg);
     wireJournal(pg, e.j);
     wireAbsChips(pg);
     pg.querySelectorAll('[data-tog]').forEach(function(b){
-      b.addEventListener('click', function(){ var c = e.j + '|' + b.getAttribute('data-tog'); REPAS_OUVERTS[c] = !REPAS_OUVERTS[c]; renderToday(); });
+      b.addEventListener('click', function(){ var c = (e.w === 'next' ? 'n:' : '') + e.j + '|' + b.getAttribute('data-tog'); REPAS_OUVERTS[c] = !REPAS_OUVERTS[c]; renderToday(); });
     });
     var add = pg.querySelector('#addSport');
     if (add) add.addEventListener('click', function(){ SPORT_FORM = true; renderSportToday(); window.scrollTo(0, 0); });
-    if (e.j === t.jour) wireSportToday(pg, e.j);
+    if (e.w === 'cur' && e.j === t.jour) wireSportToday(pg, e.j);
   });
   strip.querySelectorAll('[data-goto]').forEach(function(b){
     b.addEventListener('click', function(){ allerPage(Number(b.getAttribute('data-goto')), true); });
@@ -1133,7 +1169,7 @@ function slotJournalHtml(jour, k, futur) {
   var et = etatRepas(jour, k), kc = logs.reduce(function(a, x){ return a + x.kcal; }, 0) + (et && et.statut === 'mange' ? et.kcal : 0);
   var abs = absent(STATE.week.weekStart, jour, k);
   // « Rien à cuisiner » sans rien de noté : reste ouvert pour dire ce qu'on a mangé (resto, tout prêt)
-  var pliable = logs.length || et, ouvert = REPAS_OUVERTS[jour + '|' + k];
+  var pliable = logs.length || et, ouvert = REPAS_OUVERTS[(SEM === 'next' ? 'n:' : '') + jour + '|' + k];
   var prevu = actif && STATE.week.plan[jour] && STATE.week.plan[jour][k];
   // « Rien à cuisiner » sur la ligne du repas (demande user 03/12), sauf si le plat est coché mangé
   // aujourd'hui aussi (demande user 04/12), tant que le repas n'est pas coché Mangé / Pas mangé
@@ -1541,17 +1577,6 @@ function fmtNb(n) { return String(Math.round(n * 100) / 100).replace('.', ','); 
 // ---------------------------------------------------------------------------
 // Semaine (compacte : un repas = une ligne, le détail s'ouvre en touchant)
 // ---------------------------------------------------------------------------
-// Repas de la semaine suivante (préparée dès le vendredi) : en lecture, la fiche montre la recette.
-function rowSuivante(jour, k) {
-  var sv = STATE.suivante, m = sv.plan[jour] && sv.plan[jour][k];
-  var puce = puceAbs(sv.weekStart, jour, k);
-  if (absent(sv.weekStart, jour, k)) return '<div class="row-tap row-off"><span class="slot">' + SLOT_COURT[k] + '</span><div class="row-main"><div class="row-name">Pas de plat prévu</div><div class="row-sub">' + puce + '</div></div></div>';
-  if (!m) return '';
-  var n = (sv.personnes && sv.personnes[jour] && sv.personnes[jour][k]) || 1;
-  return '<div class="row-tap" data-rec-next="' + m.id + '"><span class="slot">' + SLOT_COURT[k] + '</span>' +
-    '<div class="row-main"><div class="row-nom"><div class="row-name">' + esc(m.nom) + '</div>' + persIcone(n) + '</div>' +
-    '<div class="row-sub">' + (aTester(m) ? '<span class="new-tag">✨ Nouveau à tester</span> ' : '') + puce + '</div></div><span class="chev">›</span></div>';
-}
 
 // ---------------------------------------------------------------------------
 // Fiche (bas d'écran) : repas ou recette
@@ -1560,15 +1585,17 @@ var SHEET = null, PICK = null;
 function openSheet(html) {
   document.getElementById('sheetBody').innerHTML = html;
   var s = document.getElementById('sheet');
+  if (!s.classList.contains('show')) SHEET_SEM = SEM;
   if (!s.classList.contains('show')) { s.classList.add('show'); s.setAttribute('aria-hidden', 'false'); document.body.style.overflow = 'hidden'; }
 }
 function closeSheet() {
-  SHEET = null;
+  SHEET = null; SHEET_SEM = 'cur';
   stopScan();
   var s = document.getElementById('sheet');
   s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); document.body.style.overflow = '';
 }
 document.getElementById('sheetClose').addEventListener('click', closeSheet);
+ecouteSuivante(document.getElementById('sheet'), function(){ return SHEET_SEM === 'next'; });
 // Fiche façon iOS : tirée vers le bas depuis le haut de son contenu, elle se ferme
 (function(){
   var sh = document.querySelector('.sheet'), y0 = null, dy = 0;
@@ -1621,6 +1648,7 @@ function macrosHtml(kcal, p, g, l, legende) {
 }
 
 function openMeal(jour, slot, refresh) {
+  if (SHEET_SEM === 'next' && SEM !== 'next' && STATE.suivante) return surSuivante(function(){ openMeal(jour, slot, refresh); });
   if (!STATE.week || !STATE.week.plan[jour]) return;
   SHEET = {kind: 'meal', jour: jour, slot: slot};
   var mi = mealInfo(jour, slot), m = mi.meal, k = mi.pp * mi.fx;
@@ -1644,7 +1672,7 @@ function openMeal(jour, slot, refresh) {
   var abs = absent(STATE.week.weekStart, jour, slot);
   // Rien à cuisiner : on note ce qu'on a mangé à la place, ou à l'avance ce qu'on va manger (resto
   // jeudi midi, demande user 01/12) ; les autres repas de ce jour-là s'ajustent comme d'habitude.
-  var t0 = todayJour(), aVenir = STATE.week.weekStart === t0.weekStart && JOURS.indexOf(jour) > JOURS.indexOf(t0.jour);
+  var t0 = todayJour(), aVenir = STATE.week.weekStart > t0.weekStart || (STATE.week.weekStart === t0.weekStart && JOURS.indexOf(jour) > JOURS.indexOf(t0.jour));
   var estAuj = STATE.week.weekStart === t0.weekStart && jour === t0.jour;
   var notes = logsRepas(jour, slot);
   if (abs) h = '<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div><h2>🍽️ Rien à cuisiner</h2>' +
@@ -1713,7 +1741,7 @@ function openMeal(jour, slot, refresh) {
     }).catch(function(err){ showToast('Erreur : ' + err.message); openMeal(jour, slot, true); });
   });
   body.querySelector('[data-act="pick"]').addEventListener('click', function(){
-    PICK = {jour: jour, slot: slot, from: currentTab()};
+    PICK = {jour: jour, slot: slot, from: currentTab(), sem: SEM};
     closeSheet();
     showTab('recettes', true);
   });
@@ -1923,7 +1951,7 @@ function openRecipe(id) {
   h += etapesHtml(r.id);
   h += avisHtml(r);
   if (PICK) {
-    h += '<div class="btn-col"><button class="primary" type="button" data-choose>Choisir pour ' + JOUR_LABEL[PICK.jour].toLowerCase() + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</button></div>';
+    h += '<div class="btn-col"><button class="primary" type="button" data-choose>Choisir pour ' + JOUR_LABEL[PICK.jour].toLowerCase() + (PICK.sem === 'next' ? ' prochain' : '') + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</button></div>';
   } else {
     var t = todayJour(), defJour = (STATE.week && STATE.week.weekStart === t.weekStart) ? t.jour : 'lundi';
     h += '<h4>Mettre au planning</h4><div class="plan-pick"><select id="pickJour">' + JOURS.map(function(j){
@@ -1938,14 +1966,15 @@ function openRecipe(id) {
   document.querySelector('#sheetBody [data-choose]').addEventListener('click', function(e){
     var jour = PICK ? PICK.jour : document.getElementById('pickJour').value;
     var slot = PICK ? PICK.slot : document.getElementById('pickSlot').value;
-    var from = PICK ? PICK.from : null;
+    var from = PICK ? PICK.from : null, sem = PICK ? PICK.sem : 'cur';
     e.target.disabled = true; e.target.textContent = 'Enregistrement…';
-    run('setMeal', [jour, slot, id], {queueable:false}).then(function(result){
+    var envoi = function(){ return run('setMeal', [jour, slot, id], {queueable:false}); };
+    (sem === 'next' ? surSuivante(envoi) : envoi()).then(function(result){
       if (result) STATE = result;
       if (PICK) document.getElementById('recSearch').value = '';
       PICK = null;
       closeSheet();
-      showToast(JOUR_LABEL[jour] + ' · ' + slotLabel(slot).toLowerCase() + ' : ' + r.nom);
+      showToast(JOUR_LABEL[jour] + (sem === 'next' ? ' prochain' : '') + ' · ' + slotLabel(slot).toLowerCase() + ' : ' + r.nom);
       if (from) showTab(from);
       render();
     }).catch(function(err){ showToast('Erreur : ' + err.message); e.target.disabled = false; e.target.textContent = 'Réessayer'; });
@@ -1958,10 +1987,11 @@ function openRecipe(id) {
 var REC_FILTER = 'plats';
 function normTxt(s) { return String(s || '').toLowerCase().replace(/œ/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
 function renderRecettes() {
+  if (SEM === 'next') { RENDU_DIFFERE = true; return; }
   var el = document.getElementById('recList'), banner = document.getElementById('pickBanner');
   var filters = document.getElementById('recFilters');
   if (PICK) {
-    banner.innerHTML = '<span>Choisir pour <b>' + JOUR_LABEL[PICK.jour].toLowerCase() + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</b></span><button type="button" id="pickCancel">Annuler</button>';
+    banner.innerHTML = '<span>Choisir pour <b>' + JOUR_LABEL[PICK.jour].toLowerCase() + (PICK.sem === 'next' ? ' prochain' : '') + ' · ' + slotLabel(PICK.slot).toLowerCase() + '</b></span><button type="button" id="pickCancel">Annuler</button>';
     banner.classList.add('show');
     document.getElementById('pickCancel').addEventListener('click', function(){ var from = PICK.from; PICK = null; showTab(from || 'today'); });
     filters.style.display = 'none';
@@ -2082,6 +2112,7 @@ function listeJours(entrees) {
     .sort(function(a, b){ return a.categorie.localeCompare(b.categorie) || a.nom.localeCompare(b.nom); });
 }
 function renderCourses() {
+  if (SEM === 'next') { RENDU_DIFFERE = true; return; }
   var el = document.getElementById('coursesList');
   var summary = document.getElementById('coursesSummary');
   if (!STATE.week || !STATE.week.shoppingList) { el.innerHTML = '<p class="empty">Chargement…</p>'; return; }
@@ -2185,6 +2216,7 @@ document.addEventListener('click', function(e){
 }, true);
 
 function renderProfil() {
+  if (SEM === 'next') { RENDU_DIFFERE = true; return; }
   if (!STATE.profile) return;
   if (!isDirty('fCalories')) {
     document.getElementById('fCalories').value = STATE.profile.calories;

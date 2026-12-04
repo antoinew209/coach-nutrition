@@ -572,8 +572,21 @@ function handle(body) {
   return json_(out);
 }
 
+// Semaine suivante (04/12, demande user « meme presentation pour chaque jour, meme au-dela de 4 jours ») :
+// ses jours se modifient comme ceux de la semaine en cours. suivante(weekStart, fn, args) execute fn
+// avec db.week = la semaine preparee (loadDb echange, saveDb remet en place avant d'ecrire). Si entre-temps
+// weekStart est devenue la semaine en cours (envoi differe hors ligne), fn s'applique normalement.
+var SUR_SUIVANTE_OK_ = ['regenerateMeal', 'setMeal', 'setPersonnes', 'addExtra', 'removeExtra'];
+var SUR_SUIVANTE_ = '';
+
 var FUNCTIONS = {
   data: function () { return getSnapshot(); },
+  suivante: function (weekStart, fn, args) {
+    if (SUR_SUIVANTE_OK_.indexOf(fn) < 0) throw new Error('action inconnue sur la semaine suivante');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(weekStart))) throw new Error('semaine invalide');
+    SUR_SUIVANTE_ = String(weekStart);
+    try { return FUNCTIONS[fn].apply(null, Array.isArray(args) ? args : []); } finally { SUR_SUIVANTE_ = ''; }
+  },
   saveProfile: function (profile) {
     var db = loadDb();
     if (estP2_()) {
@@ -1396,6 +1409,7 @@ function planifieSemaine_(db, weekStart, recent) {
 }
 
 function ensureWeek(db, force) {
+  if (db.courante_) return; // action en cours sur la semaine suivante (voir suivante)
   var weekStart = addDaysIso_(todayIso_(), -todayIndex_()); // lundi, heure de Luxembourg
   if (!force && db.week && db.week.weekStart !== weekStart && db.nextWeek && db.nextWeek.weekStart === weekStart) {
     // la semaine preparee a l'avance (des le vendredi) devient la semaine en cours, telle quelle :
@@ -1930,7 +1944,7 @@ function snapshotP2_(db, s) {
   if (s.suivante) {
     var sv = {};
     for (var k2 in s.suivante) sv[k2] = s.suivante[k2];
-    sv.sport = {}; sv.extras = {}; sv.etat = {}; delete sv.extras2; delete sv.etat2;
+    sv.sport = {}; sv.extras = s.suivante.extras2 || {}; sv.etat = s.suivante.etat2 || {}; delete sv.extras2; delete sv.etat2;
     s.suivante = sv;
   }
   var fs = {};
@@ -2033,10 +2047,21 @@ function loadDb() {
   db.notifs = normalizeNotifs(db.notifs);
   db.sportHabits = normalizeSportHabits(db.sportHabits);
   db.partage = normalizePartage(db.partage);
+  if (SUR_SUIVANTE_) {
+    var vise = SUR_SUIVANTE_;
+    SUR_SUIVANTE_ = ''; // les lectures suivantes (getSnapshot...) voient la vraie semaine
+    ensureWeek(db, false);
+    if (db.week.weekStart !== vise) {
+      if (!db.nextWeek || db.nextWeek.weekStart !== vise) throw new Error('la semaine suivante n\'est plus prevue');
+      db.courante_ = db.week;
+      db.week = db.nextWeek;
+    }
+  }
   return db;
 }
 
 function saveDb(db) {
+  if (db.courante_) { db.week = db.courante_; delete db.courante_; } // fin d'une action sur la semaine suivante
   var text = JSON.stringify(db);
   if (text === DB_TXT_) return; // rien de change : pas d'ecriture Drive
   getDbFile().setContent(text);
