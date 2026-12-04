@@ -1119,8 +1119,8 @@ function slotJournalHtml(jour, k, futur) {
   var pliable = logs.length || et, ouvert = REPAS_OUVERTS[jour + '|' + k];
   var prevu = actif && STATE.week.plan[jour] && STATE.week.plan[jour][k];
   // « Rien à cuisiner » sur la ligne du repas (demande user 03/12), sauf si le plat est coché mangé
-  // la puce « Rien à cuisiner » sert à planifier : jours à venir seulement (aujourd'hui : dans la fiche)
-  var puce = futur && prevu ? puceAbs(STATE.week.weekStart, jour, k) : '';
+  // aujourd'hui aussi (demande user 04/12), tant que le repas n'est pas coché Mangé / Pas mangé
+  var puce = prevu && (futur || abs || !et) ? puceAbs(STATE.week.weekStart, jour, k) : '';
   if (pliable && !ouvert) {
     var resume = kc ? nb(kc) + ' kcal' : abs ? '' : et && et.statut === 'saute' ? 'Pas mangé' : '';
     return '<div class="j-slot j-plie"><div role="button" tabindex="0" class="j-head j-tog" data-tog="' + k + '" aria-expanded="false"><b>' + label + '</b>' + puce + '<span>' + resume + ' ›</span></div></div>';
