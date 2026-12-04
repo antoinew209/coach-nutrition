@@ -639,7 +639,7 @@ function run(fn, args, opts) {
     var depasse = ecrit ? EN_VOL > 0 : (EN_VOL > 0 || vu !== NB_ENVOIS);
     if (depasse && (opts.queueable || fn === 'data')) return null;
     if (ecrit && EN_VOL === 0 && CHEVAUCHE) { CHEVAUCHE = false; setTimeout(fetchData, 0); }
-    saveCache(r);
+    if (!LECTURES[fn] || fn === 'data') saveCache(r); // pas le resultat d'une estimation IA
     return r;
   }).catch(function(err){
     fin();
@@ -1305,6 +1305,7 @@ function openSaisieLibre(nom) {
   if (li) li.addEventListener('click', function(){
     if (!champNom.value.trim()) { showToast('Écrivez d\'abord ce que vous avez mangé.'); champNom.focus(); return; }
     li.disabled = true; li.textContent = '✨ Estimation en cours…';
+    attenteIA(li, champNom.value);
     estimerIA(champNom.value, null, function(){ li.disabled = false; li.textContent = '✨ Pas sûr ? L\'app estime les kcal pour vous'; });
   });
   document.querySelectorAll('#sheetBody [data-ia]').forEach(function(a){
@@ -1345,14 +1346,30 @@ function photoReduite(file) {
     img.src = url;
   });
 }
+// Attente visible (04/12, « Estimation en cours… » semblait bloquée) : secondes écoulées et, passé
+// 10 s, de quoi taper les kcal soi-même. S'arrête dès que l'élément quitte l'écran.
+function attenteIA(el, texte) {
+  var t0 = Date.now();
+  var iv = setInterval(function(){
+    if (!el.isConnected || el.disabled === false) { clearInterval(iv); return; }
+    var s = Math.round((Date.now() - t0) / 1000);
+    el.firstChild.textContent = '✨ Estimation en cours… ' + s + ' s';
+    if (s >= 10 && el.id === 'iaAttente' && !document.getElementById('iaLibre')) {
+      el.insertAdjacentHTML('afterend', '<p class="macro-line">L\'IA est lente en ce moment (jusqu\'à 1 min 30).</p>' +
+        '<button class="secondary ia-btn" type="button" id="iaLibre">✏️ Taper les kcal moi-même</button>');
+      document.getElementById('iaLibre').addEventListener('click', function(){ clearInterval(iv); openSaisieLibre(texte); });
+    }
+  }, 1000);
+}
 function estimerIA(texte, dataUrl, siEchec) {
-  var box = document.getElementById('foodRes'), jour = SHEET.jour, slot = SHEET.slot;
+  var box = document.getElementById('foodRes'), jour = SHEET.jour, slot = SHEET.slot, kind = SHEET.kind;
   texte = String(texte || '').trim();
   if (box) box.innerHTML = (dataUrl ? '<img class="ia-thumb" src="' + dataUrl + '" alt="">' : '') +
-    '<p class="macro-line">✨ Estimation en cours…</p>';
+    '<p class="macro-line" id="iaAttente">✨ Estimation en cours…</p>';
+  if (box) attenteIA(document.getElementById('iaAttente'), texte);
   var b64 = dataUrl ? dataUrl.split(',')[1] : '';
   run('estimerPlat', [texte, b64, dataUrl ? 'image/jpeg' : ''], {queueable:false, delai:90000}).then(function(r){
-    if (!SHEET || SHEET.jour !== jour) return;
+    if (!SHEET || SHEET.jour !== jour || SHEET.kind !== kind) return; // passé à la saisie manuelle entre-temps
     openIaResultat(r, jour, slot, dataUrl);
   }).catch(function(err){
     var m = err && err.message === 'timeout' ? 'l\'IA n\'a pas répondu à temps, réessayez'

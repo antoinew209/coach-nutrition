@@ -534,6 +534,7 @@ function json_(o) {
 // restrictions et liste de courses sont communs ; son journal (extras2, etat2), son profil
 // (partage.profil2) et ses portions sont a elle, et elle ne voit pas le poids ni le journal du user.
 var QUI_ = 'moi';
+var SANS_VERROU_ = ['estimerPlat'];
 var RESERVE_PROPRIETAIRE = ['saveSportHabits', 'setSport', 'checkin', 'savePush', 'setNotifs', 'syncCalendar', 'inviter', 'revoquer'];
 function estP2_() { return QUI_ === 'p2'; }
 function cleJ_(nom) { return estP2_() ? nom + '2' : nom; } // extras / etat du journal de la personne connectee
@@ -557,9 +558,12 @@ function handle(body) {
       } else if (estP2_() && RESERVE_PROPRIETAIRE.indexOf(fn) >= 0) {
         out = {error: 'reserve au proprietaire de l\'app'};
       } else {
-        // un seul acces a db.json a la fois (app, raccourci iOS, rappels du soir)
-        lock = LockService.getScriptLock();
-        lock.waitLock(20000);
+        // un seul acces a db.json a la fois (app, raccourci iOS, rappels du soir) ; l'estimation IA ne
+        // touche pas db.json : sans verrou, ses 10-60 s d'attente ne bloquent plus le reste de l'app (04/12)
+        if (SANS_VERROU_.indexOf(fn) < 0) {
+          lock = LockService.getScriptLock();
+          lock.waitLock(20000);
+        }
         out = {result: FUNCTIONS[fn].apply(null, args)};
       }
     }
