@@ -1607,12 +1607,31 @@ function openSheet(html) {
   var s = document.getElementById('sheet');
   if (!s.classList.contains('show')) SHEET_SEM = SEM;
   if (!s.classList.contains('show')) { s.classList.add('show'); s.setAttribute('aria-hidden', 'false'); document.body.style.overflow = 'hidden'; }
+  caleFiche();
 }
 function closeSheet() {
   SHEET = null; SHEET_SEM = 'cur';
   stopScan();
   var s = document.getElementById('sheet');
   s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); document.body.style.overflow = '';
+  caleFiche();
+}
+// iPhone, clavier ouvert (05/12) : la fiche restait collée au bas de l'écran, derrière le clavier, et
+// cachait le champ « Qu'avez-vous mangé ? ». On cale le fond sur la partie visible de l'écran
+// (visualViewport) et, clavier ouvert, la hauteur de la fiche sur cette partie.
+function caleFiche() {
+  var vv = window.visualViewport, sb = document.getElementById('sheet'), sh = sb.querySelector('.sheet');
+  var clavier = vv && sb.classList.contains('show') && document.documentElement.clientHeight - vv.height > 120;
+  sb.style.top = clavier ? vv.offsetTop + 'px' : '';
+  sb.style.height = clavier ? vv.height + 'px' : '';
+  sb.style.bottom = clavier ? 'auto' : '';
+  sh.style.maxHeight = clavier ? Math.round(vv.height - 8) + 'px' : '';
+  var a = document.activeElement;
+  if (clavier && a && sh.contains(a) && a.scrollIntoView) a.scrollIntoView({block: 'nearest'});
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', caleFiche);
+  window.visualViewport.addEventListener('scroll', caleFiche);
 }
 document.getElementById('sheetClose').addEventListener('click', closeSheet);
 ecouteSuivante(document.getElementById('sheet'), function(){ return SHEET_SEM === 'next'; });
