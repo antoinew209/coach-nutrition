@@ -334,6 +334,9 @@
   @keyframes fiche-monte{from{transform:translateY(100%);}to{transform:none;}}
   @keyframes fiche-fond{from{background:rgba(20,30,24,0);}}
   .sheet-close{top:14px;}
+  /* saisie au clavier : la fiche passe en haut de l'écran, le champ ne peut plus finir sous le clavier */
+  .sheet-back.saisie{align-items:flex-start;padding-top:env(safe-area-inset-top,0px);}
+  .sheet-back.saisie .sheet{border-radius:0 0 14px 14px;}
   /* Courses : ronds à cocher façon Rappels */
   .item-row{padding:10px 0;cursor:pointer;}
   .item-row input[type=checkbox]{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin:0;flex:none;border:1.6px solid #b6bfb8;border-radius:50%;display:grid;place-content:center;background:#fff;transition:background .15s, border-color .15s;}
@@ -1613,7 +1616,7 @@ function closeSheet() {
   SHEET = null; SHEET_SEM = 'cur';
   stopScan();
   var s = document.getElementById('sheet');
-  s.classList.remove('show'); s.setAttribute('aria-hidden', 'true'); document.body.style.overflow = '';
+  s.classList.remove('show', 'saisie'); s.setAttribute('aria-hidden', 'true'); document.body.style.overflow = '';
   caleFiche();
 }
 // iPhone, clavier ouvert (05/12) : la fiche restait collée au bas de l'écran, derrière le clavier, et
@@ -1633,6 +1636,17 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', caleFiche);
   window.visualViewport.addEventListener('scroll', caleFiche);
 }
+// Filet sans dépendre de la mesure du clavier (05/12, le calage seul n'a pas suffi sur iPhone) : tant
+// qu'un champ de la fiche a le curseur, la fiche est en haut de l'écran. Retour en bas 300 ms après la
+// sortie du champ, pour que le toucher d'un bouton atteigne bien ce bouton.
+(function(){
+  var sb = document.getElementById('sheet');
+  function champ(el) { return el && sb.contains(el) && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|file|range|color)$/.test(el.type))); }
+  sb.addEventListener('focusin', function(e){ if (champ(e.target) && sb.classList.contains('show')) { sb.classList.add('saisie'); setTimeout(caleFiche, 60); } });
+  sb.addEventListener('focusout', function(){
+    setTimeout(function(){ if (!champ(document.activeElement)) sb.classList.remove('saisie'); }, 300);
+  });
+})();
 document.getElementById('sheetClose').addEventListener('click', closeSheet);
 ecouteSuivante(document.getElementById('sheet'), function(){ return SHEET_SEM === 'next'; });
 // Fiche façon iOS : tirée vers le bas depuis le haut de son contenu, elle se ferme
@@ -1654,7 +1668,11 @@ ecouteSuivante(document.getElementById('sheet'), function(){ return SHEET_SEM ==
     else sh.style.transform = '';
   });
 })();
-document.getElementById('sheet').addEventListener('click', function(e){ if (e.target.id === 'sheet') closeSheet(); });
+// Fermer en touchant le fond : seulement si le doigt s'est posé sur le fond. Quand la fiche monte au
+// toucher d'un champ (mode saisie), le clic finit sur le fond et ne doit pas la fermer.
+var FOND_TOUCHE = false;
+document.getElementById('sheet').addEventListener('pointerdown', function(e){ FOND_TOUCHE = e.target.id === 'sheet'; });
+document.getElementById('sheet').addEventListener('click', function(e){ if (e.target.id === 'sheet' && FOND_TOUCHE) closeSheet(); });
 
 // Noms d'ingrédients lisibles (les données sont sans accents)
 var JOLI = {Oeufs:'Œufs', Oeuf:'Œuf', Creme:'Crème', fraiche:'fraîche', Pates:'Pâtes', Pate:'Pâte', Mache:'Mâche', Pave:'Pavé', Feves:'Fèves',
