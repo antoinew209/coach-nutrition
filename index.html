@@ -2575,12 +2575,13 @@ document.getElementById('calcNeedsBtn').addEventListener('click', function(){
 // Sport : séances habituelles, confirmation du jour
 // ---------------------------------------------------------------------------
 var SPORT_LABEL = {musculation:'Musculation', course:'Course', velo:'Vélo', autre:'Sport',
-  'lm-strength':'Les Mills Strength Development', 'lm-bodypump':'Les Mills BODYPUMP', 'course-base':'Course base'};
-var SPORT_ICON = {musculation:'🏋️', course:'🏃', velo:'🚴', autre:'💪', 'lm-strength':'🏋️', 'lm-bodypump':'🏋️', 'course-base':'🏃'};
+  'lm-strength':'Les Mills Strength Development', 'lm-bodypump':'Les Mills BODYPUMP', 'lm-bodycombat':'Les Mills BODYCOMBAT', 'course-base':'Course base'};
+var SPORT_ICON = {musculation:'🏋️', course:'🏃', velo:'🚴', autre:'💪', 'lm-strength':'🏋️', 'lm-bodypump':'🏋️', 'lm-bodycombat':'🥊', 'course-base':'🏃'};
 // Séances proposées (demande user 01/12) en tête de liste, puis les types génériques. La durée reste modifiable.
 var SPORT_PRESETS = [
   {type:'lm-strength', duree:45, label:'Les Mills Strength Development'},
   {type:'lm-bodypump', duree:60, label:'Les Mills BODYPUMP'},
+  {type:'lm-bodycombat', duree:55, label:'Les Mills BODYCOMBAT'},
   {type:'course-base', duree:30, label:'Course base 30 min'},
   {type:'course-base', duree:45, label:'Course base 45 min'},
   {type:'course-base', duree:60, label:'Course base 60 min'}

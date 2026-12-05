@@ -1538,6 +1538,8 @@ var SPORT_TYPES = {musculation: {label: 'Musculation', met: 5.0}, course: {label
   velo: {label: 'Vélo', met: 7.5}, autre: {label: 'Sport', met: 6.0},
   'lm-strength': {label: 'Les Mills Strength Development', met: 5.0},
   'lm-bodypump': {label: 'Les Mills BODYPUMP', met: 6.0},
+  // ajout 05/12 : cardio de sports de combat, MET d'un cours d'aerobic a fort impact
+  'lm-bodycombat': {label: 'Les Mills BODYCOMBAT', met: 7.3},
   'course-base': {label: 'Course base', met: 8.8}};
 var SPORT_SLOTS = ['dejeuner', 'diner', 'collation'];
 // « Séance de musculation », mais « Séance Les Mills BODYPUMP » pour une séance nommée.
@@ -1648,6 +1650,7 @@ function normalizeExtra_(id, type, kcal, label, qte, prot) {
 function sportTypeDe_(libelle) {
   var t = norm_(libelle);
   if (/bodypump|body pump/.test(t)) return 'lm-bodypump';
+  if (/bodycombat|body combat/.test(t)) return 'lm-bodycombat';
   if (/strength development/.test(t)) return 'lm-strength';
   if (/course|run|jog|footing|trail/.test(t)) return 'course';
   if (/muscu|strength|force|weight|halter|functional|fonctionnel|crossfit|hiit/.test(t)) return 'musculation';
