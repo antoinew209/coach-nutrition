@@ -913,6 +913,16 @@ var FUNCTIONS = {
     // changerait tous les jours (et la liste de courses deja faite avec). Les nouvelles calories
     // s'appliquent a la semaine suivante, ou tout de suite via « Regenerer toute la semaine ».
     var brut = String(payload.poids == null ? '' : payload.poids);
+    // Raccourci sans boucle (11/12) : sans limite, la variable « Echantillons de sante » arrive en
+    // lignes (une valeur par ligne, la plus recente d'abord) et sa « Date de debut » aussi : on les
+    // apparie ligne a ligne, comme une liste « pesees ».
+    var lignesP = brut.split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var lignesD = String(payload.date == null ? '' : payload.date).split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var enLignes = [];
+    if (lignesP.length > 1 || lignesD.length > 1) {
+      lignesP.forEach(function (l, i) { enLignes.push({poids: l, date: lignesD[i] || (i === 0 ? date : '')}); });
+      brut = '';
+    }
     var poids = parseFloat(brut.replace(',', '.')); // 76,1 ou "76.1 kg" acceptes
     if (brut && !poidsOk_(poids)) throw new Error('poids invalide (' + brut.slice(0, 40) + ') : attendu entre ' + POIDS_MIN + ' et ' + POIDS_MAX + ' kg');
     var pesees = poids > 0 ? [{date: date, poids: poids}] : [];
@@ -921,7 +931,7 @@ var FUNCTIONS = {
     // synchronisee apres le passage du raccourci) est repris au passage suivant.
     // Plusieurs pesees le meme jour : la plus tardive (heure de la date ISO) l'emporte.
     var parJour = {};
-    (Array.isArray(payload.pesees) ? payload.pesees : []).forEach(function (e) {
+    (Array.isArray(payload.pesees) ? payload.pesees : []).concat(enLignes).forEach(function (e) {
       var p = parseFloat(String(e && e.poids != null ? e.poids : '').replace(',', '.')), d = jourIso_(e && e.date);
       if (!poidsOk_(p) || !d || d > todayIso_()) return;
       var t = String(e.date).trim();
