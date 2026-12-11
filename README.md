@@ -140,10 +140,12 @@ séance n'apparaît dans Santé › Parcourir › Activité › Entraînements, 
 
 **Le raccourci** (app Raccourcis → nouveau raccourci) :
 
-1. *Rechercher des échantillons de santé* → type **Poids**, trier par date de
-   début, du plus récent au plus ancien, limiter à **1**.
-2. *Obtenir les détails des échantillons de santé* → *Valeur*, puis *Convertir
-   l'unité* en **kilogrammes** si besoin.
+1. *Rechercher des échantillons de santé* → type **Poids**, date de début **au
+   cours des 7 derniers jours**, sans limite.
+2. *Répéter avec chaque élément* (sur les pesées) ; dans la boucle, une action
+   *Dictionnaire* avec `poids` = *Valeur* (en **kilogrammes**) et `date` =
+   *Date de début* formatée en **ISO 8601**. Fin de la boucle : la liste des
+   dictionnaires = `Pesées`.
 3. *Rechercher des échantillons de santé* → type **Entraînements**, date de
    début **au cours des 2 derniers jours**, sans limite.
 4. *Répéter avec chaque élément* (sur les entraînements) ; dans la boucle, une
@@ -161,14 +163,21 @@ séance n'apparaît dans Santé › Parcourir › Activité › Entraînements, 
        "key": "VOTRE_CLE_API",
        "fn": "checkin",
        "args": [{
-         "poids": [Valeur convertie],
-         "date": [Date actuelle au format AAAA-MM-JJ],
+         "pesees": [Pesées],
          "seances": [Résultats de la boucle]
        }]
      }
      ```
-6. *Automatisation → Nouvelle → Heure du jour* (ex. tous les matins) qui lance ce
-   raccourci.
+6. Automatisations qui lancent ce raccourci, en **Exécuter immédiatement** :
+   - *App → 1byone Health → Est fermée* : juste après la pesée, iPhone
+     déverrouillé (iOS ne laisse pas lire Santé quand l'iPhone est verrouillé :
+     une automatisation à heure fixe sur un iPhone verrouillé n'envoie rien) ;
+   - *Heure du jour* (ex. 21 h), en filet.
+
+Chaque pesée garde **sa** date (plus la date du passage du raccourci) : une
+pesée manquée un matin est rattrapée au passage suivant, sur le bon jour ; deux
+pesées le même jour, la plus tardive compte. L'ancien format `"poids"` +
+`"date"` reste accepté (la date peut aussi être une date ISO 8601 complète).
 
 Toutes les séances des 2 derniers jours sont envoyées (une course Garmin et une
 séance Basic-Fit le même jour restent distinctes, avec leur source). Une séance

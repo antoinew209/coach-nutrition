@@ -906,7 +906,8 @@ var FUNCTIONS = {
     var db = loadDb();
     if (!db.poidsHistory) db.poidsHistory = [];
     if (!db.activityLog) db.activityLog = [];
-    var date = (typeof payload.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(payload.date)) ? payload.date : todayIso_();
+    // date AAAA-MM-JJ ou ISO 8601 complete (« Date de debut » de l'echantillon Sante) ; sinon aujourd'hui
+    var date = jourIso_(payload.date) || todayIso_();
 
     // Le planning de la semaine n'est PAS regenere ici : avec une pesee automatique chaque matin, il
     // changerait tous les jours (et la liste de courses deja faite avec). Les nouvelles calories
@@ -914,10 +915,25 @@ var FUNCTIONS = {
     var brut = String(payload.poids == null ? '' : payload.poids);
     var poids = parseFloat(brut.replace(',', '.')); // 76,1 ou "76.1 kg" acceptes
     if (brut && !poidsOk_(poids)) throw new Error('poids invalide (' + brut.slice(0, 40) + ') : attendu entre ' + POIDS_MIN + ' et ' + POIDS_MAX + ' kg');
-    if (poids > 0) {
-      poids = Math.round(poids * 10) / 10;
-      db.poidsHistory = db.poidsHistory.filter(function (e) { return e.date !== date; });
-      db.poidsHistory.push({date: date, poids: poids});
+    var pesees = poids > 0 ? [{date: date, poids: poids}] : [];
+    // Rattrapage (11/12, « parfois le poids n'est pas recupere ») : le raccourci peut envoyer les
+    // pesees des derniers jours, chacune avec SA date ; un matin manque (iPhone verrouille, pesee
+    // synchronisee apres le passage du raccourci) est repris au passage suivant.
+    // Plusieurs pesees le meme jour : la plus tardive (heure de la date ISO) l'emporte.
+    var parJour = {};
+    (Array.isArray(payload.pesees) ? payload.pesees : []).forEach(function (e) {
+      var p = parseFloat(String(e && e.poids != null ? e.poids : '').replace(',', '.')), d = jourIso_(e && e.date);
+      if (!poidsOk_(p) || !d || d > todayIso_()) return;
+      var t = String(e.date).trim();
+      if (!parJour[d] || t > parJour[d].t) parJour[d] = {date: d, poids: p, t: t};
+    });
+    Object.keys(parJour).forEach(function (d) { pesees.push(parJour[d]); });
+    pesees.forEach(function (e) {
+      var kg = Math.round(e.poids * 10) / 10;
+      db.poidsHistory = db.poidsHistory.filter(function (x) { return x.date !== e.date; });
+      db.poidsHistory.push({date: e.date, poids: kg});
+    });
+    if (pesees.length) {
       db.poidsHistory.sort(function (a, b) { return a.date.localeCompare(b.date); });
       if (db.poidsHistory.length > 730) db.poidsHistory = db.poidsHistory.slice(-730);
       // le profil suit la pesee la plus recente (une ancienne pesee rattrapee ne l'ecrase pas)
@@ -2026,6 +2042,8 @@ function getDbFile() {
 // Poids plausible pour un adulte. Le 01/12, un Raccourci mal monte a envoye 7,29e31 kg : la pesee
 // est refusee a l'entree, et une valeur absurde deja enregistree est retiree (calories recalculees).
 var POIDS_MIN = 25, POIDS_MAX = 350;
+// « 2026-12-11 » ou « 2026-12-11T07:12:00+01:00 » -> « 2026-12-11 » (date locale de l'iPhone) ; sinon null
+function jourIso_(v) { var m = /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(typeof v === 'string' ? v.trim() : ''); return m ? m[1] : null; }
 function poidsOk_(p) { return typeof p === 'number' && p >= POIDS_MIN && p <= POIDS_MAX; }
 function purgePoids_(db) {
   var avant = db.poidsHistory.length;
