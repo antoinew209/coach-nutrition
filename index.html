@@ -134,9 +134,9 @@
   .j-st-done button.link{padding:0;font-size:var(--fs-petit);}
   .j-q{color:var(--muted);}
   .j-r{display:flex;align-items:center;gap:10px;white-space:nowrap;color:var(--muted);font-size:var(--fs-petit);}
-  .food-search{display:flex;gap:8px;margin:6px 0 4px;}
-  .food-search input{flex:1;margin:0;}
-  .food-search button{width:auto;flex:none;margin:0;padding:8px 12px;}
+  .food-search input{width:100%;margin:6px 0 8px;}
+  .food-actions{display:flex;gap:8px;margin:0 0 6px;}
+  .food-actions button{flex:1;min-width:0;margin:0;padding:10px 8px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:7px;}
   .food-list .row-tap{padding:9px 0;}
   .off-btn{margin-top:10px;}
   /* Scan plein écran, façon applis du marché (14/12) */
@@ -161,7 +161,6 @@
   .scan-aide{position:absolute;left:16px;right:16px;top:calc(42% + min(22vw,95px) + 18px);text-align:center;font-size:0.95rem;font-weight:500;text-shadow:0 1px 4px rgba(0,0,0,.8);}
   .scan-bas{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;gap:10px;}
   .scan-bas button{flex:1;padding:13px 8px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.16);color:#fff;font-size:0.9rem;font-weight:600;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
-  .scan-btn{display:flex;align-items:center;gap:7px;line-height:1.15;text-align:left;font-size:0.8rem;}
   .ic-cb{width:22px;height:15px;flex:none;}
   .scan-manual{display:flex;gap:8px;align-items:center;margin:8px 0;}
   .scan-manual input{flex:1;margin:0;}
@@ -1270,9 +1269,10 @@ function openFoodSearch(jour, slot) {
   SHEET = {kind: 'food', jour: jour, slot: slot};
   openSheet('<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div>' +
     '<h2>Qu\'avez-vous mangé ?</h2>' +
-    '<div class="food-search"><input type="search" id="foodQ" placeholder="Aliment, plat ou produit" autocomplete="off" enterkeyhint="search">' +
-    '<button type="button" class="secondary scan-btn" id="foodScan" aria-label="Scanner un code-barres"><svg class="ic-cb" viewBox="0 0 24 16" aria-hidden="true"><path fill="currentColor" d="M0 0h2v16H0zM3 0h1v16H3zM5 0h2v16H5zM8 0h1v16H8zM11 0h1v16h-1zM13 0h2v16h-2zM16 0h1v16h-1zM18 0h1v16h-1zM20 0h1v16h-1zM22 0h2v16h-2z"/></svg><span>Scanner<br>code-barres</span></button></div>' +
-    (STATE.ia ? '<button type="button" class="secondary ia-photo" id="iaPhoto">📷 Photo du plat (estimation par l\'IA)</button>' : '') +
+    '<div class="food-search"><input type="search" id="foodQ" placeholder="Aliment, plat ou produit" autocomplete="off" enterkeyhint="search"></div>' +
+    '<div class="food-actions">' +
+    '<button type="button" class="secondary" id="foodScan" aria-label="Scanner un code-barres"><svg class="ic-cb" viewBox="0 0 24 16" aria-hidden="true"><path fill="currentColor" d="M0 0h2v16H0zM3 0h1v16H3zM5 0h2v16H5zM8 0h1v16H8zM11 0h1v16h-1zM13 0h2v16h-2zM16 0h1v16h-1zM18 0h1v16h-1zM20 0h1v16h-1zM22 0h2v16h-2z"/></svg><span>Code-barres</span></button>' +
+    (STATE.ia ? '<button type="button" class="secondary" id="iaPhoto">📷 Photo du plat</button>' : '') + '</div>' +
     '<input type="file" accept="image/*" id="iaFile" hidden>' +
     '<div id="scanBox"></div><div id="foodRes"></div>');
   OFF_Q = '';
