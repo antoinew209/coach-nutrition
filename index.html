@@ -161,6 +161,8 @@
   .scan-aide{position:absolute;left:16px;right:16px;top:calc(42% + min(22vw,95px) + 18px);text-align:center;font-size:0.95rem;font-weight:500;text-shadow:0 1px 4px rgba(0,0,0,.8);}
   .scan-bas{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;gap:10px;}
   .scan-bas button{flex:1;padding:13px 8px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.16);color:#fff;font-size:0.9rem;font-weight:600;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
+  .scan-btn{display:flex;align-items:center;gap:7px;line-height:1.15;text-align:left;font-size:0.8rem;}
+  .ic-cb{width:22px;height:15px;flex:none;}
   .scan-manual{display:flex;gap:8px;align-items:center;margin:8px 0;}
   .scan-manual input{flex:1;margin:0;}
   .scan-manual button{width:auto;flex:none;margin:0;}
@@ -1269,7 +1271,7 @@ function openFoodSearch(jour, slot) {
   openSheet('<div class="macro-line" style="margin:0 0 4px;">' + JOUR_LABEL[jour] + ' · ' + slotLabel(slot) + '</div>' +
     '<h2>Qu\'avez-vous mangé ?</h2>' +
     '<div class="food-search"><input type="search" id="foodQ" placeholder="Aliment, plat ou produit" autocomplete="off" enterkeyhint="search">' +
-    '<button type="button" class="secondary" id="foodScan">▥ Scanner</button></div>' +
+    '<button type="button" class="secondary scan-btn" id="foodScan" aria-label="Scanner un code-barres"><svg class="ic-cb" viewBox="0 0 24 16" aria-hidden="true"><path fill="currentColor" d="M0 0h2v16H0zM3 0h1v16H3zM5 0h2v16H5zM8 0h1v16H8zM11 0h1v16h-1zM13 0h2v16h-2zM16 0h1v16h-1zM18 0h1v16h-1zM20 0h1v16h-1zM22 0h2v16h-2z"/></svg><span>Scanner<br>code-barres</span></button></div>' +
     (STATE.ia ? '<button type="button" class="secondary ia-photo" id="iaPhoto">📷 Photo du plat (estimation par l\'IA)</button>' : '') +
     '<input type="file" accept="image/*" id="iaFile" hidden>' +
     '<div id="scanBox"></div><div id="foodRes"></div>');
@@ -1460,7 +1462,7 @@ function foodResults(offItems, offMsg) {
   if (!q) {
     var rc = recents();
     h = rc.length ? '<h4>Récents</h4><div class="food-list">' + rc.map(add).join('') + '</div>'
-      : '<p class="macro-line">Tapez un aliment (« pomme », « croissant »), un de vos plats, ou scannez un produit.</p>';
+      : '<p class="macro-line">Tapez un aliment (« pomme », « croissant »), un de vos plats, ou scannez son code-barres.</p>';
     h += '<button class="link" type="button" id="libreBtn">✏️ Je connais les kcal de mon plat</button>';
   } else {
     var mots = q.split(/\s+/), ok = function(nom){ var n = normTxt(nom); return mots.every(function(w){ return n.indexOf(w) >= 0; }); };
@@ -1568,7 +1570,7 @@ function scanCode() {
   el.innerHTML = '<video playsinline muted autoplay></video>' +
     '<div class="scan-cadre"><i></i><i></i><i></i><i></i><div class="scan-trait"></div></div>' +
     '<div class="scan-haut"><button type="button" class="scan-rond" data-a="fermer" aria-label="Fermer">✕</button>' +
-    '<span>Scanner un produit</span><button type="button" class="scan-rond vide" data-a="lampe" aria-label="Lampe">🔦</button></div>' +
+    '<span>Scanner un code-barres</span><button type="button" class="scan-rond vide" data-a="lampe" aria-label="Lampe">🔦</button></div>' +
     '<div class="scan-aide">Ouverture de la caméra…</div>' +
     '<div class="scan-bas"><button type="button" data-a="saisir">⌨️ Saisir le code</button><button type="button" data-a="photo">📷 Photo</button></div>' +
     '<input type="file" accept="image/*" capture="environment" hidden>';
@@ -1616,7 +1618,7 @@ function demarreCamera_(sc) {
     var piste = stream.getVideoTracks()[0];
     try { piste.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(function(){}); } catch (e) {}
     try { var cap = piste.getCapabilities && piste.getCapabilities(); if (cap && cap.torch) sc.el.querySelector('[data-a=lampe]').classList.remove('vide'); } catch (e) {}
-    scanAide_(sc, 'Placez le code-barres dans le cadre');
+    scanAide_(sc, 'Visez le code-barres du produit (les traits noirs)');
     var c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true});
     function lit() {
       if (sc.fini || sc.tour !== tour) return;
@@ -1700,7 +1702,7 @@ function produitParCode(code) {
       if (!f) {
         if (box) {
           box.innerHTML = '<p class="macro-line warn">Produit inconnu (' + esc(code) + ') : cherchez-le par son nom.</p>' +
-            '<button type="button" class="link" id="scanEncore">▥ Scanner un autre produit</button>';
+            '<button type="button" class="link" id="scanEncore">Scanner un autre code-barres</button>';
           document.getElementById('scanEncore').addEventListener('click', scanCode);
         }
         return;
