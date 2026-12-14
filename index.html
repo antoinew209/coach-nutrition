@@ -139,7 +139,9 @@
   .food-search button{width:auto;flex:none;margin:0;padding:8px 12px;}
   .food-list .row-tap{padding:9px 0;}
   .off-btn{margin-top:10px;}
-  #scanVid{width:100%;border-radius:12px;overflow:hidden;margin-top:6px;}
+  #scanVid{position:relative;width:100%;border-radius:12px;overflow:hidden;margin-top:6px;background:#000;}
+  #scanVid video{display:block;width:100%;max-height:45vh;object-fit:cover;}
+  #scanVid .scan-ligne{position:absolute;left:8%;right:8%;top:50%;height:2px;background:rgba(230,50,50,.85);}
   .scan-photo{margin-top:8px;}
   .scan-manual{display:flex;gap:8px;align-items:center;margin:8px 0;}
   .scan-manual input{flex:1;margin:0;}
@@ -1504,7 +1506,14 @@ function chercheOff(texte) {
 }
 
 // --- Scan d'un code-barres (bibliothèque chargée à la demande) ---
+// 14/12 : remplacement de html5-qrcode. Son décodeur ne regardait qu'une bande au centre de l'image,
+// sans essayer d'autres angles : sur iPhone, la caméra s'ouvrait mais un code décentré, incliné ou
+// sur une étiquette courbée n'était jamais lu. zxing-wasm (zxing-cpp) cherche dans toute l'image,
+// tourne et réduit l'image au besoin. Vidéo haute définition, et la photo du code en secours (mise
+// au point de l'appareil photo).
 var SCANNER = null;
+var LIB_ZX = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js';
+var OPTS_ZX = {formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE'], maxNumberOfSymbols: 1};
 function chargeScript(url) {
   return new Promise(function(ok, ko){
     if (document.querySelector('script[src="' + url + '"]')) return ok();
@@ -1512,21 +1521,23 @@ function chargeScript(url) {
     document.head.appendChild(s);
   });
 }
+function premierCode_(res) {
+  var r = res && res[0];
+  return r && r.isValid !== false && r.text ? String(r.text).replace(/\D/g, '') || null : null;
+}
 function stopScan() {
   var sc = SCANNER; SCANNER = null;
-  if (sc) { try { sc.stop().catch(function(){}).then(function(){ try { sc.clear(); } catch (e) {} }); } catch (e) {} }
+  if (!sc) return;
+  sc.fini = true; clearTimeout(sc.timer);
+  if (sc.stream) sc.stream.getTracks().forEach(function(t){ try { t.stop(); } catch (e) {} });
+  if (sc.video) { try { sc.video.pause(); sc.video.srcObject = null; } catch (e) {} }
 }
-// 14/12 : la caméra s'ouvrait mais aucun code n'était lu sur iPhone. La bibliothèque filme par défaut
-// en basse définition et, de près, l'objectif ne fait pas la mise au point : barres floues. On demande
-// la haute définition et une zone de lecture large, et on ajoute la photo du code en secours (l'appareil
-// photo fait la mise au point, l'image est nette).
-var LIB_SCAN = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
-function formatsScan_() { var F = window.Html5QrcodeSupportedFormats; return [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E]; }
 function scanMsg_(html) { var m = document.getElementById('scanMsg'); if (m) m.innerHTML = html; }
 function scanCode() {
   var box = document.getElementById('scanBox');
   if (!box || SCANNER) return;
-  box.innerHTML = '<div id="scanVid"></div><div id="scanMsg"><p class="macro-line">Code à 15-20 cm, bien éclairé.</p></div>' +
+  box.innerHTML = '<div id="scanVid"><video playsinline muted autoplay></video><div class="scan-ligne"></div></div>' +
+    '<div id="scanMsg"><p class="macro-line">Ouverture de la caméra…</p></div>' +
     '<button type="button" class="secondary scan-photo" id="scanPhoto">📷 Photo du code-barres</button>' +
     '<input type="file" accept="image/*" capture="environment" id="scanFile" hidden>' +
     '<div class="scan-manual"><input type="text" inputmode="numeric" id="scanCodeIn" placeholder="ou tapez le code-barres">' +
@@ -1536,25 +1547,42 @@ function scanCode() {
   var fi = document.getElementById('scanFile');
   document.getElementById('scanPhoto').addEventListener('click', function(){ stopScan(); fi.value = ''; fi.click(); });
   fi.addEventListener('change', function(){ var f = fi.files && fi.files[0]; if (f) lisPhotoCode(f); });
-  chargeScript(LIB_SCAN).then(function(){
-    if (!document.getElementById('scanVid')) return;
-    SCANNER = new window.Html5Qrcode('scanVid', {formatsToSupport: formatsScan_(), verbose: false, experimentalFeatures: {useBarCodeDetectorIfSupported: true}});
-    return SCANNER.start({facingMode: 'environment'}, {
-      fps: 10,
-      qrbox: function(w, h){ return {width: Math.max(50, Math.floor(w * 0.9)), height: Math.max(50, Math.floor(Math.min(h * 0.6, w * 0.5)))}; },
-      videoConstraints: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1080}, advanced: [{focusMode: 'continuous'}]}
-    }, function(code){
-      stopScan();
-      produitParCode(code);
-    }, function(){});
+  var sc = SCANNER = {fini: false};
+  var cam = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+    ? navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1080}}})
+    : Promise.reject(new Error('camera'));
+  Promise.all([chargeScript(LIB_ZX), cam]).then(function(r){
+    var stream = r[1];
+    if (sc.fini) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    sc.stream = stream;
+    var v = sc.video = box.querySelector('#scanVid video');
+    v.srcObject = stream;
+    var p = v.play(); if (p && p.catch) p.catch(function(){});
+    var piste = stream.getVideoTracks()[0];
+    try { piste.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(function(){}); } catch (e) {}
+    scanMsg_('<p class="macro-line">Code à 15-20 cm, bien éclairé, sur la ligne rouge.</p>');
+    var c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true});
+    function tour() {
+      if (sc.fini) return;
+      if (!(v.readyState >= 2 && v.videoWidth)) { sc.timer = setTimeout(tour, 200); return; }
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      x.drawImage(v, 0, 0);
+      window.ZXingWASM.readBarcodes(x.getImageData(0, 0, c.width, c.height), OPTS_ZX).then(function(res){
+        if (sc.fini) return;
+        var code = premierCode_(res);
+        if (code) { stopScan(); produitParCode(code); } else sc.timer = setTimeout(tour, 120);
+      }).catch(function(){ if (!sc.fini) sc.timer = setTimeout(tour, 400); });
+    }
+    tour();
   }).catch(function(){
-    SCANNER = null;
+    stopScan();
     var v = document.getElementById('scanVid');
-    if (v) v.innerHTML = '<p class="macro-line">Caméra indisponible : prenez le code en photo ou tapez-le.</p>';
+    if (v) v.hidden = true;
+    scanMsg_('<p class="macro-line">Caméra indisponible : prenez le code en photo ou tapez-le.</p>');
   });
 }
-// Photo ramenée à 2400 px de grand côté (assez de détail pour les barres, sous la limite des canevas
-// de l'iPhone), lue telle quelle puis tournée d'un quart de tour (code tenu à la verticale).
+// Photo lue à 2400 px de grand côté, puis à 4000 px si besoin (sous la limite des canevas de l'iPhone),
+// puis tournée de 30° dans un sens et dans l'autre (code très incliné).
 function chargePhoto_(file) {
   if (window.createImageBitmap) return createImageBitmap(file);
   return new Promise(function(ok, ko){
@@ -1564,35 +1592,36 @@ function chargePhoto_(file) {
     img.src = url;
   });
 }
-function photoVersFichier_(img, quart) {
+function pixelsPhoto_(img, cote, degres) {
   var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-  var k = Math.min(1, 2400 / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
-  var c = document.createElement('canvas'), x = c.getContext('2d');
-  c.width = quart ? ch : cw; c.height = quart ? cw : ch;
-  if (quart) { x.translate(ch, 0); x.rotate(Math.PI / 2); }
-  x.drawImage(img, 0, 0, cw, ch);
-  return new Promise(function(ok, ko){
-    c.toBlob(function(b){ b ? ok(new File([b], 'code.jpg', {type: 'image/jpeg'})) : ko(new Error('image')); }, 'image/jpeg', 0.92);
-  });
+  var k = Math.min(1, cote / Math.max(w, h)), cw = Math.round(w * k), ch = Math.round(h * k);
+  var a = (degres || 0) * Math.PI / 180, co = Math.abs(Math.cos(a)), si = Math.abs(Math.sin(a));
+  var c = document.createElement('canvas');
+  c.width = Math.round(cw * co + ch * si); c.height = Math.round(cw * si + ch * co);
+  var x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(a);
+  x.drawImage(img, -cw / 2, -ch / 2, cw, ch);
+  return x.getImageData(0, 0, c.width, c.height);
 }
 function lisPhotoCode(file) {
+  var v = document.getElementById('scanVid'); if (v) v.hidden = true;
   scanMsg_('<p class="macro-line">Lecture du code…</p>');
-  var tmp = document.getElementById('scanTmp');
-  if (!tmp) { tmp = document.createElement('div'); tmp.id = 'scanTmp'; tmp.hidden = true; document.body.appendChild(tmp); }
-  var lecteur = null, img = null;
-  function essai(quart) {
-    return photoVersFichier_(img, quart).then(function(f){ return lecteur.scanFile(f, false); });
-  }
-  Promise.all([chargeScript(LIB_SCAN), chargePhoto_(file)]).then(function(r){
-    img = r[1];
-    lecteur = new window.Html5Qrcode('scanTmp', {formatsToSupport: formatsScan_(), verbose: false, experimentalFeatures: {useBarCodeDetectorIfSupported: true}});
-    return essai(false).catch(function(){ return essai(true); });
+  Promise.all([chargeScript(LIB_ZX), chargePhoto_(file)]).then(function(r){
+    var img = r[1], grand = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+    var essais = [[2400, 0]].concat(grand > 2400 ? [[4000, 0]] : [], [[2400, 30], [2400, -30]]);
+    function suivant(i) {
+      if (i >= essais.length) return null;
+      return window.ZXingWASM.readBarcodes(pixelsPhoto_(img, essais[i][0], essais[i][1]), OPTS_ZX).then(function(res){
+        return premierCode_(res) || suivant(i + 1);
+      });
+    }
+    return suivant(0);
   }).then(function(code){
-    try { lecteur.clear(); } catch (e) {}
-    produitParCode(code);
+    if (code) produitParCode(code);
+    else scanMsg_('<p class="macro-line warn">Code non lu sur la photo : rapprochez-vous, bien net, ou tapez-le.</p>');
   }).catch(function(){
-    try { if (lecteur) lecteur.clear(); } catch (e) {}
-    scanMsg_('<p class="macro-line warn">Code non lu sur la photo : rapprochez-vous, bien net, ou tapez-le.</p>');
+    scanMsg_('<p class="macro-line warn">Lecture impossible (hors ligne ?) : tapez le code.</p>');
   });
 }
 function produitParCode(code) {

@@ -212,7 +212,7 @@ l'onglet Profil). Une pesée peut aussi être saisie à la main dans l'app.
   dans une base d'aliments courants (`FOODS`, valeurs moyennes), vos plats, ou
   les produits Open Food Facts (moteur search.openfoodfacts.org, produits
   vendus en FR/BE/LU, fiche produit lue si les calories manquent), ou scanne un
-  code-barres (html5-qrcode chargé à la demande). Quantité en portions ou en
+  code-barres (zxing-wasm chargé à la demande, vidéo ou photo). Quantité en portions ou en
   grammes. Le reste du budget du jour se répartit sur les repas restants
   (×0,5 à ×1,6). Derniers aliments gardés sur l'appareil. Hors ligne : envoyé plus tard.
 - **Courses** : « Faire les courses jusqu'au [jour] » (3 jours par défaut,
