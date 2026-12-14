@@ -139,10 +139,28 @@
   .food-search button{width:auto;flex:none;margin:0;padding:8px 12px;}
   .food-list .row-tap{padding:9px 0;}
   .off-btn{margin-top:10px;}
-  #scanVid{position:relative;width:100%;border-radius:12px;overflow:hidden;margin-top:6px;background:#000;}
-  #scanVid video{display:block;width:100%;max-height:45vh;object-fit:cover;}
-  #scanVid .scan-ligne{position:absolute;left:8%;right:8%;top:50%;height:2px;background:rgba(230,50,50,.85);}
-  .scan-photo{margin-top:8px;}
+  /* Scan plein écran, façon applis du marché (14/12) */
+  .scan-ecran{position:fixed;inset:0;z-index:50;background:#000;color:#fff;overflow:hidden;touch-action:none;}
+  .scan-ecran video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+  .scan-cadre{position:absolute;left:50%;top:42%;width:min(80vw,340px);height:min(44vw,190px);transform:translate(-50%,-50%);border-radius:16px;box-shadow:0 0 0 200vmax rgba(0,0,0,.55);transition:box-shadow .2s;}
+  .scan-cadre i{position:absolute;width:30px;height:30px;border:4px solid #fff;transition:border-color .15s;}
+  .scan-cadre i:nth-child(1){top:-2px;left:-2px;border-right:0;border-bottom:0;border-radius:16px 0 0 0;}
+  .scan-cadre i:nth-child(2){top:-2px;right:-2px;border-left:0;border-bottom:0;border-radius:0 16px 0 0;}
+  .scan-cadre i:nth-child(3){bottom:-2px;left:-2px;border-right:0;border-top:0;border-radius:0 0 0 16px;}
+  .scan-cadre i:nth-child(4){bottom:-2px;right:-2px;border-left:0;border-top:0;border-radius:0 0 16px 0;}
+  .scan-trait{position:absolute;left:7%;right:7%;top:12%;height:2px;background:#ff4d4d;box-shadow:0 0 10px 2px rgba(255,77,77,.7);border-radius:2px;animation:scan-va 1.8s ease-in-out infinite alternate;}
+  @keyframes scan-va{to{top:86%;}}
+  .scan-ecran.ok .scan-cadre i{border-color:#3ddc84;}
+  .scan-ecran.ok .scan-trait{display:none;}
+  .scan-ecran.ok .scan-cadre{background:rgba(61,220,132,.18);}
+  .scan-haut{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:12px;right:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .scan-haut span{font-weight:600;font-size:1rem;text-shadow:0 1px 3px rgba(0,0,0,.6);}
+  .scan-rond{width:42px;height:42px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;font-size:1.1rem;cursor:pointer;flex:none;padding:0;}
+  .scan-rond.on{background:#fff;color:#000;}
+  .scan-rond.vide{visibility:hidden;}
+  .scan-aide{position:absolute;left:16px;right:16px;top:calc(42% + min(22vw,95px) + 18px);text-align:center;font-size:0.95rem;font-weight:500;text-shadow:0 1px 4px rgba(0,0,0,.8);}
+  .scan-bas{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;gap:10px;}
+  .scan-bas button{flex:1;padding:13px 8px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.16);color:#fff;font-size:0.9rem;font-weight:600;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
   .scan-manual{display:flex;gap:8px;align-items:center;margin:8px 0;}
   .scan-manual input{flex:1;margin:0;}
   .scan-manual button{width:auto;flex:none;margin:0;}
@@ -1514,12 +1532,15 @@ function chercheOff(texte) {
 var SCANNER = null;
 var LIB_ZX = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js';
 var OPTS_ZX = {formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE'], maxNumberOfSymbols: 1};
+var SCRIPTS = {};
 function chargeScript(url) {
-  return new Promise(function(ok, ko){
-    if (document.querySelector('script[src="' + url + '"]')) return ok();
-    var s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = function(){ ko(new Error('chargement impossible')); };
+  // une seule promesse par script : un 2e appel pendant le chargement attend la fin, et un échec se retente
+  if (!SCRIPTS[url]) SCRIPTS[url] = new Promise(function(ok, ko){
+    var s = document.createElement('script'); s.src = url; s.onload = ok;
+    s.onerror = function(){ delete SCRIPTS[url]; if (s.parentNode) s.parentNode.removeChild(s); ko(new Error('chargement impossible')); };
     document.head.appendChild(s);
   });
+  return SCRIPTS[url];
 }
 function premierCode_(res) {
   var r = res && res[0];
@@ -1528,58 +1549,103 @@ function premierCode_(res) {
 function stopScan() {
   var sc = SCANNER; SCANNER = null;
   if (!sc) return;
-  sc.fini = true; clearTimeout(sc.timer);
+  sc.fini = true; arreteCamera_(sc);
+  if (sc.el && sc.el.parentNode) sc.el.parentNode.removeChild(sc.el);
+  document.removeEventListener('keydown', sc.echap);
+}
+function arreteCamera_(sc) {
+  clearTimeout(sc.timer); sc.tour = (sc.tour || 0) + 1;
   if (sc.stream) sc.stream.getTracks().forEach(function(t){ try { t.stop(); } catch (e) {} });
+  sc.stream = null;
   if (sc.video) { try { sc.video.pause(); sc.video.srcObject = null; } catch (e) {} }
 }
-function scanMsg_(html) { var m = document.getElementById('scanMsg'); if (m) m.innerHTML = html; }
+function scanAide_(sc, txt) { var a = sc.el.querySelector('.scan-aide'); if (a) a.textContent = txt; }
+// Écran plein : caméra, cadre de visée, lecture automatique. En bas : saisir le code ou prendre une photo.
 function scanCode() {
-  var box = document.getElementById('scanBox');
-  if (!box || SCANNER) return;
-  box.innerHTML = '<div id="scanVid"><video playsinline muted autoplay></video><div class="scan-ligne"></div></div>' +
-    '<div id="scanMsg"><p class="macro-line">Ouverture de la caméra…</p></div>' +
-    '<button type="button" class="secondary scan-photo" id="scanPhoto">📷 Photo du code-barres</button>' +
-    '<input type="file" accept="image/*" capture="environment" id="scanFile" hidden>' +
-    '<div class="scan-manual"><input type="text" inputmode="numeric" id="scanCodeIn" placeholder="ou tapez le code-barres">' +
-    '<button type="button" class="secondary" id="scanOk">OK</button><button type="button" class="link" id="scanStop">Fermer</button></div>';
-  document.getElementById('scanStop').addEventListener('click', function(){ stopScan(); box.innerHTML = ''; });
-  document.getElementById('scanOk').addEventListener('click', function(){ var c = document.getElementById('scanCodeIn').value.replace(/\D/g, ''); if (c) produitParCode(c); });
-  var fi = document.getElementById('scanFile');
-  document.getElementById('scanPhoto').addEventListener('click', function(){ stopScan(); fi.value = ''; fi.click(); });
-  fi.addEventListener('change', function(){ var f = fi.files && fi.files[0]; if (f) lisPhotoCode(f); });
-  var sc = SCANNER = {fini: false};
+  if (SCANNER) return;
+  var el = document.createElement('div');
+  el.className = 'scan-ecran'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Scanner un code-barres');
+  el.innerHTML = '<video playsinline muted autoplay></video>' +
+    '<div class="scan-cadre"><i></i><i></i><i></i><i></i><div class="scan-trait"></div></div>' +
+    '<div class="scan-haut"><button type="button" class="scan-rond" data-a="fermer" aria-label="Fermer">✕</button>' +
+    '<span>Scanner un produit</span><button type="button" class="scan-rond vide" data-a="lampe" aria-label="Lampe">🔦</button></div>' +
+    '<div class="scan-aide">Ouverture de la caméra…</div>' +
+    '<div class="scan-bas"><button type="button" data-a="saisir">⌨️ Saisir le code</button><button type="button" data-a="photo">📷 Photo</button></div>' +
+    '<input type="file" accept="image/*" capture="environment" hidden>';
+  document.body.appendChild(el);
+  var sc = SCANNER = {fini: false, el: el, video: el.querySelector('video')};
+  sc.echap = function(e){ if (e.key === 'Escape') stopScan(); };
+  document.addEventListener('keydown', sc.echap);
+  var fi = el.querySelector('input[type=file]');
+  el.addEventListener('click', function(e){
+    var b = e.target.closest('[data-a]'); if (!b) return;
+    var a = b.getAttribute('data-a');
+    if (a === 'fermer') stopScan();
+    else if (a === 'saisir') { stopScan(); saisieCode_(); }
+    else if (a === 'photo') { arreteCamera_(sc); fi.value = ''; fi.click(); }
+    else if (a === 'lampe' && sc.stream) {
+      sc.lampe = !sc.lampe; b.classList.toggle('on', sc.lampe);
+      try { sc.stream.getVideoTracks()[0].applyConstraints({advanced: [{torch: sc.lampe}]}).catch(function(){}); } catch (er) {}
+    }
+  });
+  fi.addEventListener('change', function(){ var f = fi.files && fi.files[0]; if (f) lisPhotoCode(f, sc); else demarreCamera_(sc); });
+  fi.addEventListener('cancel', function(){ if (!sc.fini) demarreCamera_(sc); });
+  demarreCamera_(sc);
+}
+function codeTrouve_(sc, code) {
+  if (sc.fini) return;
+  arreteCamera_(sc);
+  sc.el.classList.add('ok');
+  scanAide_(sc, '✓ ' + code);
+  try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {}
+  setTimeout(function(){ if (SCANNER === sc) stopScan(); produitParCode(code); }, 450);
+}
+function demarreCamera_(sc) {
+  if (sc.fini || sc.stream) return;
+  var tour = sc.tour = (sc.tour || 0) + 1;
+  scanAide_(sc, 'Ouverture de la caméra…');
   var cam = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
     ? navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: 'environment', width: {ideal: 1920}, height: {ideal: 1080}}})
     : Promise.reject(new Error('camera'));
   Promise.all([chargeScript(LIB_ZX), cam]).then(function(r){
     var stream = r[1];
-    if (sc.fini) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    if (sc.fini || sc.tour !== tour) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     sc.stream = stream;
-    var v = sc.video = box.querySelector('#scanVid video');
-    v.srcObject = stream;
+    var v = sc.video; v.srcObject = stream;
     var p = v.play(); if (p && p.catch) p.catch(function(){});
     var piste = stream.getVideoTracks()[0];
     try { piste.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(function(){}); } catch (e) {}
-    scanMsg_('<p class="macro-line">Code à 15-20 cm, bien éclairé, sur la ligne rouge.</p>');
+    try { var cap = piste.getCapabilities && piste.getCapabilities(); if (cap && cap.torch) sc.el.querySelector('[data-a=lampe]').classList.remove('vide'); } catch (e) {}
+    scanAide_(sc, 'Placez le code-barres dans le cadre');
     var c = document.createElement('canvas'), x = c.getContext('2d', {willReadFrequently: true});
-    function tour() {
-      if (sc.fini) return;
-      if (!(v.readyState >= 2 && v.videoWidth)) { sc.timer = setTimeout(tour, 200); return; }
+    function lit() {
+      if (sc.fini || sc.tour !== tour) return;
+      if (!(v.readyState >= 2 && v.videoWidth)) { sc.timer = setTimeout(lit, 200); return; }
       c.width = v.videoWidth; c.height = v.videoHeight;
       x.drawImage(v, 0, 0);
       window.ZXingWASM.readBarcodes(x.getImageData(0, 0, c.width, c.height), OPTS_ZX).then(function(res){
-        if (sc.fini) return;
+        if (sc.fini || sc.tour !== tour) return;
         var code = premierCode_(res);
-        if (code) { stopScan(); produitParCode(code); } else sc.timer = setTimeout(tour, 120);
-      }).catch(function(){ if (!sc.fini) sc.timer = setTimeout(tour, 400); });
+        if (code) codeTrouve_(sc, code); else sc.timer = setTimeout(lit, 100);
+      }).catch(function(){ if (!sc.fini && sc.tour === tour) sc.timer = setTimeout(lit, 400); });
     }
-    tour();
+    lit();
   }).catch(function(){
-    stopScan();
-    var v = document.getElementById('scanVid');
-    if (v) v.hidden = true;
-    scanMsg_('<p class="macro-line">Caméra indisponible : prenez le code en photo ou tapez-le.</p>');
+    if (sc.fini || sc.tour !== tour) return;
+    scanAide_(sc, 'Caméra indisponible (autorisez-la dans les réglages) : saisissez le code ou prenez une photo.');
   });
+}
+// Saisie à la main, dans la fiche (clavier numérique)
+function saisieCode_() {
+  var box = document.getElementById('scanBox');
+  if (!box) return;
+  box.innerHTML = '<div class="scan-manual"><input type="text" inputmode="numeric" id="scanCodeIn" placeholder="Code-barres (chiffres)" enterkeyhint="search">' +
+    '<button type="button" class="secondary" id="scanOk">OK</button></div>';
+  var inp = document.getElementById('scanCodeIn');
+  function ok() { var c = inp.value.replace(/\D/g, ''); if (c) { inp.blur(); produitParCode(c); } }
+  document.getElementById('scanOk').addEventListener('click', ok);
+  inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); ok(); } });
+  inp.focus();
 }
 // Photo lue à 2400 px de grand côté, puis à 4000 px si besoin (sous la limite des canevas de l'iPhone),
 // puis tournée de 30° dans un sens et dans l'autre (code très incliné).
@@ -1604,9 +1670,8 @@ function pixelsPhoto_(img, cote, degres) {
   x.drawImage(img, -cw / 2, -ch / 2, cw, ch);
   return x.getImageData(0, 0, c.width, c.height);
 }
-function lisPhotoCode(file) {
-  var v = document.getElementById('scanVid'); if (v) v.hidden = true;
-  scanMsg_('<p class="macro-line">Lecture du code…</p>');
+function lisPhotoCode(file, sc) {
+  scanAide_(sc, 'Lecture de la photo…');
   Promise.all([chargeScript(LIB_ZX), chargePhoto_(file)]).then(function(r){
     var img = r[1], grand = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
     var essais = [[2400, 0]].concat(grand > 2400 ? [[4000, 0]] : [], [[2400, 30], [2400, -30]]);
@@ -1618,10 +1683,11 @@ function lisPhotoCode(file) {
     }
     return suivant(0);
   }).then(function(code){
-    if (code) produitParCode(code);
-    else scanMsg_('<p class="macro-line warn">Code non lu sur la photo : rapprochez-vous, bien net, ou tapez-le.</p>');
+    if (sc.fini) return;
+    if (code) codeTrouve_(sc, code);
+    else { demarreCamera_(sc); setTimeout(function(){ if (!sc.fini) scanAide_(sc, 'Code non lu sur la photo : réessayez de plus près, bien net.'); }, 900); }
   }).catch(function(){
-    scanMsg_('<p class="macro-line warn">Lecture impossible (hors ligne ?) : tapez le code.</p>');
+    if (!sc.fini) scanAide_(sc, 'Lecture impossible (hors ligne ?) : saisissez le code.');
   });
 }
 function produitParCode(code) {
@@ -1631,7 +1697,14 @@ function produitParCode(code) {
     .then(function(r){ return r.json(); })
     .then(function(d){
       var f = d && d.status === 1 ? offFood(d.product) : null;
-      if (!f) { if (box) box.innerHTML = '<p class="macro-line warn">Produit inconnu (' + esc(code) + ') : cherchez-le par son nom.</p>'; return; }
+      if (!f) {
+        if (box) {
+          box.innerHTML = '<p class="macro-line warn">Produit inconnu (' + esc(code) + ') : cherchez-le par son nom.</p>' +
+            '<button type="button" class="link" id="scanEncore">▥ Scanner un autre produit</button>';
+          document.getElementById('scanEncore').addEventListener('click', scanCode);
+        }
+        return;
+      }
       openFoodQty(f);
     })
     .catch(function(){ if (box) box.innerHTML = '<p class="macro-line warn">Recherche impossible (hors ligne ?).</p>'; });
