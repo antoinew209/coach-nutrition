@@ -534,7 +534,7 @@ function json_(o) {
 // restrictions et liste de courses sont communs ; son journal (extras2, etat2), son profil
 // (partage.profil2) et ses portions sont a elle, et elle ne voit pas le poids ni le journal du user.
 var QUI_ = 'moi';
-var SANS_VERROU_ = ['estimerPlat'];
+var SANS_VERROU_ = ['estimerPlat', 'recettesFrigo'];
 var RESERVE_PROPRIETAIRE = ['saveSportHabits', 'setSport', 'checkin', 'savePush', 'setNotifs', 'syncCalendar', 'inviter', 'revoquer'];
 function estP2_() { return QUI_ === 'p2'; }
 function cleJ_(nom) { return estP2_() ? nom + '2' : nom; } // extras / etat du journal de la personne connectee
@@ -713,6 +713,11 @@ var FUNCTIONS = {
   // Rien n'est enregistre ici : l'app montre l'estimation, le user corrige puis l'ajoute au journal.
   estimerPlat: function (texte, imageB64, mediaType) {
     return estimerPlat_(texte, imageB64, mediaType);
+  },
+  // Frigo et placard (18/12, demande user « liquider les denrees deja achetees ») : photos et/ou liste
+  // -> ingredients reconnus + 3 recettes qui les utilisent. Rien n'est enregistre ici.
+  recettesFrigo: function (photos, texte, personnes, deja) {
+    return recettesFrigo_(photos, texte, personnes, deja);
   },
   // Lien personnel de la 2e personne du foyer (cree une fois, reutilise ensuite) ; revoquer le coupe.
   inviter: function () {
@@ -1806,12 +1811,17 @@ function estimerPlat_(texte, imageB64, mediaType) {
   var sp = PropertiesService.getScriptProperties();
   var cleGemini = sp.getProperty('GEMINI_API_KEY'), cle = sp.getProperty('ANTHROPIC_API_KEY');
   if (!cleGemini && !cle) throw new Error('estimation IA non configuree (cle GEMINI_API_KEY absente du script)');
-  var jour = todayIso_(), compte = String(sp.getProperty('IA_COMPTE') || '').split('|');
-  var n = compte[0] === jour ? Number(compte[1]) || 0 : 0;
-  if (n >= IA_MAX_JOUR) throw new Error('limite de ' + IA_MAX_JOUR + ' estimations par jour atteinte');
-  sp.setProperty('IA_COMPTE', jour + '|' + (n + 1));
+  var n = compteIa_(sp);
   var r = cleGemini ? appelGemini_(cleGemini, texte, imageB64, mediaType) : appelClaude_(cle, texte, imageB64, mediaType);
   return nettoieEstimation_(r, texte, IA_MAX_JOUR - n - 1);
+}
+// Plafond commun a toutes les demandes IA du foyer ; renvoie le nombre deja fait aujourd'hui.
+function compteIa_(sp) {
+  var jour = todayIso_(), compte = String(sp.getProperty('IA_COMPTE') || '').split('|');
+  var n = compte[0] === jour ? Number(compte[1]) || 0 : 0;
+  if (n >= IA_MAX_JOUR) throw new Error('limite de ' + IA_MAX_JOUR + ' demandes IA par jour atteinte');
+  sp.setProperty('IA_COMPTE', jour + '|' + (n + 1));
+  return n;
 }
 
 // Gemini (gratuit, choix du user 01/12) : API Interactions, store:false -> rien n'est garde cote
@@ -1827,7 +1837,8 @@ function schemaGemini_(s) { // meme schema, sans additionalProperties (pas toujo
   Object.keys(s).forEach(function (k) { if (k !== 'additionalProperties') o[k] = schemaGemini_(s[k]); });
   return o;
 }
-function requeteGemini_(cle, modele, entree) {
+function requeteGemini_(cle, modele, entree, opts) {
+  opts = opts || {};
   var t0 = Date.now();
   var rep = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
     method: 'post',
@@ -1836,10 +1847,10 @@ function requeteGemini_(cle, modele, entree) {
     muteHttpExceptions: true,
     payload: JSON.stringify({
       model: modele,
-      system_instruction: IA_SYSTEME,
+      system_instruction: opts.systeme || IA_SYSTEME,
       input: entree,
-      response_format: {type: 'text', mime_type: 'application/json', schema: schemaGemini_(IA_SCHEMA)},
-      generation_config: {thinking_level: /lite$/.test(modele) ? 'minimal' : 'low', max_output_tokens: 3000},
+      response_format: {type: 'text', mime_type: 'application/json', schema: schemaGemini_(opts.schema || IA_SCHEMA)},
+      generation_config: {thinking_level: opts.reflexion || (/lite$/.test(modele) ? 'minimal' : 'low'), max_output_tokens: opts.max || 3000},
       store: false
     })
   });
@@ -1853,6 +1864,10 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
   var entree = [];
   if (imageB64) entree.push({type: 'image', data: imageB64, mime_type: mediaType});
   entree.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
+  return appelGeminiEntree_(cle, entree, {});
+}
+function appelGeminiEntree_(cle, entree, opts) {
+  var repli = opts.repli || 'tapez les kcal';
   // Temps borne (04/12, « pas de connexion » sur iPhone) : Safari coupe une requete restee ~60 s sans
   // reponse ; passe IA_BUDGET_MS, on n'essaie plus d'autre modele et on le dit.
   var trace = [], quota = 0, sature = 0, debut = Date.now(), lent = false;
@@ -1860,7 +1875,7 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
     if (tour) Utilities.sleep(2000);
     for (var i = 0; i < GEMINI_MODELES.length; i++) {
       if (Date.now() - debut > IA_BUDGET_MS) { lent = true; break; }
-      var m = GEMINI_MODELES[i], r = requeteGemini_(cle, m, entree), code = r.code;
+      var m = GEMINI_MODELES[i], r = requeteGemini_(cle, m, entree, opts), code = r.code;
       trace.push(m.replace('gemini-', '') + ' ' + code + ' ' + Math.round(r.ms / 1000) + 's');
       // modele absent, quota epuise ou modele sature : modele suivant
       if (code === 404) continue;
@@ -1869,14 +1884,14 @@ function appelGemini_(cle, texte, imageB64, mediaType) {
       if (code === 400 && /api key/i.test(r.msg) || code === 401 || code === 403) throw new Error('cle Gemini refusee (' + code + (r.msg ? ' : ' + r.msg : '') + ')');
       if (code !== 200) throw new Error('service IA indisponible (' + m + ' ' + code + (r.msg ? ' : ' + r.msg : '') + ')');
       var t = texteGemini_(r.corps);
-      if (!t) throw new Error(r.corps.status && r.corps.status !== 'completed' ? 'estimation incomplete, reessayez' : 'l\'IA n\'a pas pu estimer ce plat');
+      if (!t) throw new Error(r.corps.status && r.corps.status !== 'completed' ? 'reponse incomplete, reessayez' : 'l\'IA n\'a pas pu repondre');
       try { return JSON.parse(t); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
     }
     if (!sature) break; // inutile de refaire un tour pour des quotas epuises ou des modeles absents
   }
-  throw new Error((lent ? 'l\'IA met trop de temps a repondre, reessayez ou tapez les kcal'
+  throw new Error((lent ? 'l\'IA met trop de temps a repondre, reessayez ou ' + repli
     : sature ? 'service IA surcharge, reessayez dans un instant'
-    : quota ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou tapez les kcal' : 'modele IA introuvable') +
+    : quota ? 'quota gratuit de l\'IA atteint, reessayez plus tard ou ' + repli : 'modele IA introuvable') +
     ' (' + trace.join(', ') + ')');
 }
 // A lancer depuis l'editeur (menu des fonctions > testGemini > Executer) : envoie a chaque modele la
@@ -1909,6 +1924,9 @@ function appelClaude_(cle, texte, imageB64, mediaType) {
   var contenu = [];
   if (imageB64) contenu.push({type: 'image', source: {type: 'base64', media_type: mediaType, data: imageB64}});
   contenu.push({type: 'text', text: texte || 'Estime les calories de ce plat.'});
+  return appelClaudeContenu_(cle, contenu, {});
+}
+function appelClaudeContenu_(cle, contenu, opts) {
   var rep = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post',
     contentType: 'application/json',
@@ -1916,9 +1934,9 @@ function appelClaude_(cle, texte, imageB64, mediaType) {
     muteHttpExceptions: true,
     payload: JSON.stringify({
       model: IA_MODELE,
-      max_tokens: 4000, // reflexion comprise
-      system: IA_SYSTEME,
-      output_config: {effort: 'low', format: {type: 'json_schema', schema: IA_SCHEMA}},
+      max_tokens: opts.max || 4000, // reflexion comprise
+      system: opts.systeme || IA_SYSTEME,
+      output_config: {effort: 'low', format: {type: 'json_schema', schema: opts.schema || IA_SCHEMA}},
       messages: [{role: 'user', content: contenu}]
     })
   });
@@ -1927,8 +1945,8 @@ function appelClaude_(cle, texte, imageB64, mediaType) {
   if (code === 401) throw new Error('cle API Anthropic refusee');
   if (code === 429 || code === 529) throw new Error('service IA surcharge, reessayez dans un instant');
   if (code !== 200) throw new Error('service IA indisponible (' + code + (corps.error && corps.error.message ? ' : ' + String(corps.error.message).slice(0, 120) : '') + ')');
-  if (corps.stop_reason === 'refusal') throw new Error('l\'IA n\'a pas pu estimer ce plat');
-  if (corps.stop_reason === 'max_tokens') throw new Error('estimation incomplete, reessayez');
+  if (corps.stop_reason === 'refusal') throw new Error('l\'IA n\'a pas pu repondre');
+  if (corps.stop_reason === 'max_tokens') throw new Error('reponse incomplete, reessayez');
   var bloc = (corps.content || []).filter(function (b) { return b.type === 'text'; })[0];
   try { return JSON.parse(bloc.text); } catch (e) { throw new Error('reponse de l\'IA illisible'); }
 }
@@ -1948,6 +1966,120 @@ function nettoieEstimation_(r, texte, restant) {
     proteines: Math.min(300, sommeP || Math.max(0, Math.round(Number(r.proteines) || 0))),
     confiance: ['bonne', 'moyenne', 'faible'].indexOf(r.confiance) >= 0 ? r.confiance : 'moyenne',
     remarque: String(r.remarque || '').slice(0, 240),
+    restant: restant
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Frigo et placard (18/12) : l'IA reconnait les produits sur 1 a 4 photos (et/ou une liste tapee)
+// et propose 3 recettes qui les utilisent, les produits frais d'abord, dans le budget kcal d'un repas
+// et les restrictions du foyer. Meme cle, meme plafond journalier que l'estimation des kcal.
+// ---------------------------------------------------------------------------
+var FRIGO_MAX_PHOTOS = 4;
+var FRIGO_SCHEMA = {
+  type: 'object',
+  properties: {
+    ingredients: {type: 'array', items: {type: 'string'}, description: 'Produits reconnus, nom court en francais'},
+    recettes: {type: 'array', items: {
+      type: 'object',
+      properties: {
+        nom: {type: 'string'},
+        minutes: {type: 'integer', description: 'Temps total de preparation et cuisson'},
+        kcal: {type: 'integer', description: 'kcal PAR PORTION'},
+        proteines: {type: 'integer', description: 'Grammes de proteines PAR PORTION'},
+        utilise: {type: 'array', items: {type: 'string'}, description: 'Produits reconnus que la recette utilise'},
+        acheter: {type: 'array', items: {type: 'string'}, description: 'Ingredients absents a acheter (0 a 2), hors basiques'},
+        ingredients: {type: 'array', items: {
+          type: 'object',
+          properties: {nom: {type: 'string'}, quantite: {type: 'string'}},
+          required: ['nom', 'quantite'], additionalProperties: false
+        }},
+        etapes: {type: 'array', items: {type: 'string'}}
+      },
+      required: ['nom', 'minutes', 'kcal', 'proteines', 'utilise', 'acheter', 'ingredients', 'etapes'], additionalProperties: false
+    }},
+    remarque: {type: 'string', description: 'Une phrase : ce qui etait illisible ou une astuce anti-gaspi'}
+  },
+  required: ['ingredients', 'recettes', 'remarque'], additionalProperties: false
+};
+var FRIGO_SYSTEME = 'Tu aides a cuisiner avec ce qu\'il y a deja a la maison, pour ne rien gaspiller. A partir des photos ' +
+  'd\'un frigo, d\'un placard ou d\'un plan de travail et/ou d\'une liste tapee, liste les produits alimentaires que tu reconnais ' +
+  'avec une bonne certitude (ne devine pas ce qui est illisible ou cache). Propose ensuite 3 recettes simples, de tous les jours, ' +
+  'nettement differentes, qui utilisent surtout ces produits, en priorite ceux qui se gardent peu (legumes et fruits frais, viande, ' +
+  'poisson, produits laitiers, restes). Consideres comme toujours disponibles : sel, poivre, huile, vinaigre, epices et herbes seches ' +
+  'courantes, eau. Tout autre ingredient manquant va dans acheter (au plus 2 par recette, idealement aucun). Les quantites des ' +
+  'ingredients sont pour le nombre de personnes demande ; kcal et proteines sont PAR PORTION, matieres grasses de cuisson comprises. ' +
+  'Etapes courtes et concretes (4 a 8), sans repeter les quantites. Respecte strictement les contraintes alimentaires donnees. ' +
+  'Reponds en francais. Si aucune nourriture n\'est visible ni listee, renvoie ingredients et recettes vides et explique-le dans remarque.';
+
+var OBJECTIF_TXT_ = {'perte-gras': 'perte de gras (plats riches en proteines et en legumes, peu gras)', 'maintien': 'maintien du poids',
+  'prise-muscle': 'prise de muscle (plats riches en proteines)'};
+
+function recettesFrigo_(photos, texte, personnes, deja) {
+  deja = (Array.isArray(deja) ? deja : []).map(function (x) { return String(x).trim().slice(0, 80); }).filter(Boolean).slice(0, 12);
+  texte = String(texte || '').trim().slice(0, 400);
+  photos = (Array.isArray(photos) ? photos : []).filter(function (p) { return p && p.data; }).slice(0, FRIGO_MAX_PHOTOS);
+  if (!texte && !photos.length) throw new Error('prenez une photo ou listez vos produits');
+  var total = 0;
+  photos.forEach(function (p) {
+    if (!/^image\/(jpeg|png|webp)$/.test(String(p.type))) throw new Error('format de photo non pris en charge');
+    total += String(p.data).length;
+  });
+  if (total > 12000000) throw new Error('photos trop lourdes');
+  personnes = Math.max(1, Math.min(6, Math.round(Number(personnes) || 1)));
+  var sp = PropertiesService.getScriptProperties();
+  var cleGemini = sp.getProperty('GEMINI_API_KEY'), cle = sp.getProperty('ANTHROPIC_API_KEY');
+  if (!cleGemini && !cle) throw new Error('IA non configuree (cle GEMINI_API_KEY absente du script)');
+  var db = loadDb(), prof = db.profile, r = db.restrictions;
+  var cible = prof && prof.calories ? targetKcalFor(prof, estActif_(prof, 'diner') ? 'diner' : 'dejeuner') : 650;
+  var contraintes = [];
+  if (r.regime && r.regime !== 'omnivore') contraintes.push('regime ' + r.regime);
+  if (r.allergenes.length) contraintes.push('allergies : ' + r.allergenes.join(', '));
+  if (r.exclus.length) contraintes.push('a eviter : ' + r.exclus.join(', '));
+  var consigne = 'Recettes pour ' + personnes + ' personne' + (personnes > 1 ? 's' : '') + '. Vise environ ' + cible +
+    ' kcal par portion. Objectif : ' + (OBJECTIF_TXT_[prof && prof.objectif] || 'equilibre') + '. ' +
+    (contraintes.length ? 'Contraintes : ' + contraintes.join(' ; ') + '. ' : '') +
+    (texte ? 'Produits disponibles en plus des photos : ' + texte + '. ' : '') +
+    (deja.length ? 'Propose d\'autres idees que : ' + deja.join(' ; ') + '.' : '');
+  var n = compteIa_(sp), res;
+  var opts = {systeme: FRIGO_SYSTEME, schema: FRIGO_SCHEMA, max: 8000, reflexion: 'low', repli: 'tapez vos produits'};
+  if (cleGemini) {
+    var entree = photos.map(function (p) { return {type: 'image', data: p.data, mime_type: p.type}; });
+    entree.push({type: 'text', text: consigne});
+    res = appelGeminiEntree_(cleGemini, entree, opts);
+  } else {
+    var contenu = photos.map(function (p) { return {type: 'image', source: {type: 'base64', media_type: p.type, data: p.data}}; });
+    contenu.push({type: 'text', text: consigne});
+    res = appelClaudeContenu_(cle, contenu, opts);
+  }
+  return nettoieFrigo_(res, personnes, cible, IA_MAX_JOUR - n - 1);
+}
+
+function nettoieFrigo_(r, personnes, cible, restant) {
+  r = r || {};
+  var txt = function (v, n) { return String(v == null ? '' : v).trim().slice(0, n); };
+  var liste = function (a, max, n) { return (Array.isArray(a) ? a : []).map(function (x) { return txt(x, n); }).filter(Boolean).slice(0, max); };
+  var ent = function (v, max) { return Math.max(0, Math.min(max, Math.round(Number(v) || 0))); };
+  return {
+    ingredients: liste(r.ingredients, 60, 60),
+    recettes: (Array.isArray(r.recettes) ? r.recettes : []).slice(0, 4).map(function (x) {
+      x = x || {};
+      return {
+        nom: txt(x.nom, 80) || 'Recette',
+        minutes: ent(x.minutes, 600),
+        kcal: ent(x.kcal, 3000),
+        proteines: ent(x.proteines, 300),
+        utilise: liste(x.utilise, 20, 60),
+        acheter: liste(x.acheter, 4, 60),
+        ingredients: (Array.isArray(x.ingredients) ? x.ingredients : []).slice(0, 25).map(function (i) {
+          return {nom: txt(i && i.nom, 60), quantite: txt(i && i.quantite, 40)};
+        }).filter(function (i) { return i.nom; }),
+        etapes: liste(x.etapes, 12, 300)
+      };
+    }).filter(function (x) { return x.etapes.length || x.ingredients.length; }),
+    remarque: txt(r.remarque, 300),
+    personnes: personnes,
+    cible: cible,
     restant: restant
   };
 }

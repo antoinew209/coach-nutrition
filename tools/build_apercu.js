@@ -69,11 +69,26 @@ const backend = `<script>
       {nom: 'Huile ou sauce', quantite: '1 c. à soupe', kcal: 90, proteines: 0}],
       kcal: 630, proteines: 42, confiance: 'moyenne', remarque: 'Aperçu : estimation fictive. Dans la vraie app, c\\'est l\\'IA qui décompose votre plat.'};
   }
+  // Recettes fictives pour l'écran Frigo et placard
+  function fauxFrigo(){
+    return {ingredients: ['Courgettes', 'Œufs', 'Feta', 'Tomates cerises', 'Riz', 'Yaourt nature', 'Poulet'],
+      recettes: [
+        {nom: 'Omelette courgette-feta', minutes: 15, kcal: 420, proteines: 28, utilise: ['Courgettes', 'Œufs', 'Feta'], acheter: [],
+          ingredients: [{nom: 'Œufs', quantite: '3'}, {nom: 'Courgette', quantite: '1'}, {nom: 'Feta', quantite: '50 g'}, {nom: 'Huile d\\'olive', quantite: '1 c. à café'}],
+          etapes: ['Couper la courgette en fines rondelles.', 'La faire dorer 5 min à la poêle avec l\\'huile.', 'Battre les œufs, verser sur la courgette.', 'Émietter la feta, couvrir et cuire 4 min à feu doux.']},
+        {nom: 'Riz sauté au poulet et tomates', minutes: 20, kcal: 610, proteines: 41, utilise: ['Riz', 'Poulet', 'Tomates cerises'], acheter: ['Sauce soja'],
+          ingredients: [{nom: 'Riz cuit', quantite: '200 g'}, {nom: 'Poulet', quantite: '150 g'}, {nom: 'Tomates cerises', quantite: '10'}],
+          etapes: ['Couper le poulet en dés.', 'Le saisir 6 min à la poêle.', 'Ajouter le riz et les tomates coupées en deux.', 'Faire sauter 5 min, assaisonner.']},
+        {nom: 'Bol poulet, yaourt et légumes', minutes: 15, kcal: 480, proteines: 45, utilise: ['Poulet', 'Yaourt nature', 'Courgettes'], acheter: [],
+          ingredients: [{nom: 'Poulet', quantite: '150 g'}, {nom: 'Yaourt nature', quantite: '1'}, {nom: 'Courgette', quantite: '½'}],
+          etapes: ['Griller le poulet.', 'Râper la courgette.', 'Mélanger le yaourt avec sel, poivre et herbes.', 'Assembler le bol.']}],
+      remarque: 'Aperçu : recettes fictives. Dans la vraie app, l\\'IA regarde vos photos.'};
+  }
   var UrlFetchApp = {fetch: function(u, o){
     var t = '';
     try { var b = JSON.parse(o.payload); t = JSON.stringify(b).match(/"text":"((?:[^"\\\\]|\\\\.)*)"/g).pop().slice(8, -1); } catch(e){}
     t = t.replace(/^.*?Repas : /, '');
-    var j = JSON.stringify(fauxIa(t));
+    var j = JSON.stringify(/frigo/.test(o.payload) ? fauxFrigo() : fauxIa(t));
     var corps = /generativelanguage/.test(u)
       ? {candidates: [{content: {parts: [{text: j}]}, finishReason: 'STOP'}], steps: [{type: 'model_output', content: [{type: 'text', text: j}]}], output_text: j}
       : {content: [{type: 'text', text: j}], stop_reason: 'end_turn'};
