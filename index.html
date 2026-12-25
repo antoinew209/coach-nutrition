@@ -387,7 +387,8 @@
   .sheet-back{overscroll-behavior:contain;}
   /* ===== Ergonomie façon iOS (demande user 03/12) ===== */
   header{background:rgba(46,125,69,.94);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);}
-  nav.tabs{background:var(--verre);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:0.5px solid var(--ligne-verre);}
+  /* 25/12, demande user « le bandeau du bas peut être plus bas » : icônes 14 px plus près du bord (au-dessus de la barre d'accueil de l'iPhone) */
+  nav.tabs{padding-bottom:max(0px, calc(env(safe-area-inset-bottom,0px) - 14px));background:var(--verre);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:0.5px solid var(--ligne-verre);}
   nav.tabs button{font-size:0.68rem;padding:6px 4px 4px;gap:2px;color:var(--icone);}
   nav.tabs button.active{color:var(--lien);}
   nav.tabs svg{width:27px;height:27px;}
