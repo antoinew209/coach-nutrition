@@ -1,2 +1,5 @@
 .DS_Store
 *.log
+.apercu/
+apps-script/Code.distant.js
+.claude/settings.local.json
