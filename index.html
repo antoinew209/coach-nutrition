@@ -300,6 +300,24 @@
   .day-page .compteur{padding:12px 14px;}
   .day-page .cpt-top b{font-size:1.4rem;}
   .day-page .cpt-bar{height:8px;background:var(--accent-light);}
+  /* 25/12, demande user « encore plus belle » : anneau du jour façon Yazio */
+  .cpt-anneau{display:flex;align-items:center;gap:16px;}
+  .anneau{position:relative;width:96px;height:96px;flex:none;}
+  .anneau svg{width:100%;height:100%;transform:rotate(-90deg);}
+  .anneau circle{fill:none;stroke-width:8;stroke-linecap:round;}
+  .an-fond{stroke:var(--accent-light);}
+  .an-plein{stroke:var(--accent);transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1);}
+  .cpt-anneau.trop .an-plein{stroke:var(--danger);}
+  .an-txt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;}
+  .an-txt b{font-size:1.3rem;font-weight:700;letter-spacing:-.02em;}
+  .an-txt span{font-size:0.7rem;color:var(--muted);}
+  .cpt-anneau.trop .an-txt b{color:var(--danger);}
+  .cpt-lignes{flex:1;min-width:0;}
+  .day-page .cpt-anneau .cpt-top b{font-size:1.05rem;}
+  .day-page .cpt-anneau .cpt-prot{margin-top:12px;}
+  /* raccourcis du bas en pastilles */
+  .day-page .j-extras{gap:8px;flex-wrap:wrap;background:none;border:0;box-shadow:none;padding:2px 0 0;}
+  .day-page .j-extras button.link{background:var(--card);border:1px solid var(--border);border-radius:999px;padding:8px 14px;font-weight:600;box-shadow:0 1px 3px rgba(30,43,34,.06);}
   .day-page .j-slot, .day-page .j-slot.j-plie{padding:12px 14px;border-left:5px solid var(--slot-c, var(--accent));}
   .day-page .j-slot[data-k="petit-dej"]{--slot-c:#d9822b;}
   .day-page .j-slot[data-k="dejeuner"]{--slot-c:#e0a526;}
@@ -307,7 +325,7 @@
   .day-page .j-slot[data-k="collation"]{--slot-c:#c2577a;}
   .day-page .j-head b{color:var(--slot-c, var(--muted));font-size:0.82rem;}
   .j-ico{margin-right:6px;}
-  .day-page .j-extras{padding:10px 14px;}
+  .day-page .j-extras{padding:2px 0 0;}
   .day-page .sport-q{background:var(--accent-light);border-color:transparent;}
   .day-page .sport-ligne{padding:10px 14px;}
   .j-extras button.link{width:auto;margin:0;padding:4px 0;font-size:var(--fs-petit);}
@@ -1199,14 +1217,20 @@ function compteJour(jour) {
 
 function compteurHtml(jour) {
   var c = compteJour(jour), reste = c.budget - c.mange, pct = c.budget ? Math.min(100, c.mange / c.budget * 100) : 0;
-  // compact (demande user 03/12) : « 1120 / 1830 kcal · reste 710 », puis la ligne protéines
-  return '<div class="compteur"><div class="cpt-top"><span><b>' + nb(c.mange) + '</b> / ' + nb(c.budget) + ' kcal</span>' +
-    '<span class="' + (reste < 0 ? 'warn' : '') + '">' + (reste >= 0 ? 'reste ' + nb(reste) : nb(-reste) + ' de trop') + '</span></div>' +
-    '<div class="cpt-bar"><span style="width:' + pct.toFixed(1) + '%"></span></div>' +
-    (c.protCible ? '<div class="cpt-top cpt-prot"><span><b>' + c.prot + '</b> / ' + c.protCible + ' g protéines</span>' +
-      (c.protInconnu ? '<span>' + c.protInconnu + ' aliment' + (c.protInconnu > 1 ? 's' : '') + ' sans prot.</span>' : '') + '</div>' +
-      '<div class="cpt-bar prot"><span style="width:' + Math.min(100, c.prot / c.protCible * 100).toFixed(1) + '%"></span></div>' : '') +
-    '</div>';
+  // compact (demande user 03/12) ; 25/12, demande user « rendre mon application encore plus belle » :
+  // anneau façon Yazio (ce qui reste au centre) à gauche, kcal et protéines en barres à droite.
+  var tour = 2 * Math.PI * 34, trop = reste < 0;
+  return '<div class="compteur cpt-anneau' + (trop ? ' trop' : '') + '">' +
+    '<div class="anneau"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" class="an-fond"/>' +
+      '<circle cx="42" cy="42" r="34" class="an-plein" stroke-dasharray="' + tour.toFixed(1) + '" stroke-dashoffset="' + (tour * (1 - pct / 100)).toFixed(1) + '"/></svg>' +
+      '<div class="an-txt"><b>' + nb(Math.abs(reste)) + '</b><span>' + (trop ? 'de trop' : 'restantes') + '</span></div></div>' +
+    '<div class="cpt-lignes">' +
+      '<div class="cpt-top"><span><b>' + nb(c.mange) + '</b> / ' + nb(c.budget) + ' kcal</span></div>' +
+      '<div class="cpt-bar"><span style="width:' + pct.toFixed(1) + '%"></span></div>' +
+      (c.protCible ? '<div class="cpt-top cpt-prot"><span><b>' + c.prot + '</b> / ' + c.protCible + ' g protéines</span></div>' +
+        '<div class="cpt-bar prot"><span style="width:' + Math.min(100, c.prot / c.protCible * 100).toFixed(1) + '%"></span></div>' +
+        (c.protInconnu ? '<div class="cpt-sub">' + c.protInconnu + ' aliment' + (c.protInconnu > 1 ? 's' : '') + ' sans prot.</div>' : '') : '') +
+    '</div></div>';
 }
 
 // Repas repliés (demande user 01/12) : dès qu'un repas contient quelque chose (aliment noté, plat
